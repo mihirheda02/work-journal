@@ -131,17 +131,78 @@ Deferred — acknowledged but not in current roadmap.
 
 ## Traceability
 
-Empty — populated during roadmap creation.
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| (filled by gsd-roadmapper) | | |
+| AUTH-01 | Phase 1 | Pending |
+| AUTH-02 | Phase 1 | Pending |
+| AUTH-03 | Phase 1 | Pending |
+| AUTH-04 | Phase 1 | Pending |
+| AUTH-05 | Phase 1 | Pending |
+| M365-01 | Phase 2 | Pending |
+| M365-02 | Phase 2 | Pending |
+| M365-03 | Phase 2 | Pending |
+| M365-04 | Phase 2 | Pending |
+| M365-05 | Phase 2 | Pending |
+| M365-06 | Phase 2 | Pending |
+| ADO-01 | Phase 2 | Pending |
+| ADO-02 | Phase 2 | Pending |
+| ADO-03 | Phase 2 | Pending |
+| ADO-04 | Phase 2 | Pending |
+| SESS-01 | Phase 2 | Pending |
+| SESS-02 | Phase 2 | Pending |
+| SESS-03 | Phase 2 | Pending |
+| SESS-04 | Phase 2 | Pending |
+| SESS-05 | Phase 2 | Pending |
+| FILT-01 | Phase 3 | Pending |
+| FILT-02 | Phase 3 | Pending |
+| FILT-03 | Phase 3 | Pending |
+| FILT-04 | Phase 3 | Pending |
+| FILT-05 | Phase 3 | Pending |
+| SUMM-01 | Phase 3 | Pending |
+| SUMM-02 | Phase 3 | Pending |
+| SUMM-03 | Phase 3 | Pending |
+| SUMM-04 | Phase 3 | Pending |
+| JOUR-01 | Phase 1 | Pending |
+| JOUR-02 | Phase 1 | Pending |
+| JOUR-03 | Phase 1 | Pending |
+| JOUR-04 | Phase 1 | Pending |
+| JOUR-05 | Phase 1 | Pending |
+| JOUR-06 | Phase 1 | Pending |
+| STATE-01 | Phase 1 | Pending |
+| STATE-02 | Phase 1 | Pending |
+| STATE-03 | Phase 1 | Pending |
+| STATE-04 | Phase 4 | Pending |
+| STATE-05 | Phase 4 | Pending |
+| STATE-06 | Phase 1 | Pending |
+| STATE-07 | Phase 1 | Pending |
+| STATE-08 | Phase 1 | Pending |
+| NOTIF-01 | Phase 1 | Pending |
+| NOTIF-02 | Phase 1 | Pending |
+| NOTIF-03 | Phase 1 | Pending |
+| CLI-01 | Phase 1 | Pending |
+| CLI-02 | Phase 1 | Pending |
+| CLI-03 | Phase 4 | Pending |
+| CLI-04 | Phase 3 | Pending |
+| CLI-05 | Phase 5 | Pending |
+| DEPLOY-01 | Phase 1 | Pending |
+| DEPLOY-02 | Phase 5 | Pending |
+| DEPLOY-03 | Phase 5 | Pending |
+| DEPLOY-04 | Phase 5 | Pending |
+| OBS-01 | Phase 1 | Pending |
+| OBS-02 | Phase 1 | Pending |
 
 **Coverage:**
-- v1 requirements: 53 total
-- Mapped to phases: 0 (pending roadmap)
-- Unmapped: 53 ⚠️
+- v1 requirements: 57 total (recount during roadmap creation; original header listed 53 — corrected here)
+- Mapped to phases: 57
+- Unmapped: 0
+
+**Phase distribution:**
+- Phase 1 (Foundation): 25 requirements
+- Phase 2 (Sources): 15 requirements
+- Phase 3 (Filter + Summarize): 10 requirements
+- Phase 4 (Orchestration + Catch-up): 3 requirements
+- Phase 5 (Deployment + Polish): 4 requirements
 
 ---
 *Requirements defined: 2026-05-07*
-*Last updated: 2026-05-07 after initial definition*
+*Last updated: 2026-05-07 — traceability populated by gsd-roadmapper*

@@ -1,0 +1,98 @@
+# Roadmap: Work Journal
+
+**Created:** 2026-05-07
+**Granularity:** standard
+**Total Phases:** 5
+**Coverage:** 57/57 v1 requirements mapped
+
+## Core Value
+
+Each daily entry must reflect real outcomes and substantive contributions — never activity-as-output theater. The journal's credibility depends on never inflating; if a day was light, the entry is light (or empty).
+
+## Phases
+
+- [ ] **Phase 1: Foundation** — Trust primitives: auth, atomic journal write, state, failure-notify ladder, project skeleton, bootstrap/doctor CLI
+- [ ] **Phase 2: Sources** — Six fetchers (Teams, Outlook, Calendar, ADO, Claude Code, Copilot CLI) yielding canonical ActivityItems
+- [ ] **Phase 3: Filter + Summarize** — Outcomes-first inclusion bar (deterministic pre-filter + LLM prompt contract + post-validation) and dry-run preview
+- [ ] **Phase 4: Orchestration + Catch-up** — Compose the daily pipeline with per-day windows, 7-day cap, idempotent re-runs, partial-progress watermarks
+- [ ] **Phase 5: Deployment + Polish** — Windows Task Scheduler registration (daily + weekly heartbeat), install/uninstall docs, journal viewer
+
+## Phase Details
+
+### Phase 1: Foundation
+**Goal**: Establish the trust primitives the entire pipeline depends on — Entra auth with DPAPI-encrypted token cache, atomic journal write to OneDrive, atomic state persistence, the multi-tier failure-notify ladder, and the bootstrap/doctor CLI surface. Nothing user-facing in a journal sense yet, but the project's foundation for not silently corrupting data or failing invisibly is complete.
+**Depends on**: Nothing (first phase)
+**Requirements**: AUTH-01, AUTH-02, AUTH-03, AUTH-04, AUTH-05, JOUR-01, JOUR-02, JOUR-03, JOUR-04, JOUR-05, JOUR-06, STATE-01, STATE-02, STATE-03, STATE-06, STATE-07, STATE-08, NOTIF-01, NOTIF-02, NOTIF-03, CLI-01, CLI-02, OBS-01, OBS-02, DEPLOY-01
+**Success Criteria** (what must be TRUE):
+  1. User can run `work-journal bootstrap` and complete the Entra device-code flow once; subsequent silent-refresh acquisitions succeed for both Graph and ADO scopes from a non-interactive context
+  2. User can run `work-journal doctor` and receive a health report covering token cache validity, OneDrive path resolution, and Copilot CLI availability
+  3. A test write to `<OneDrive>/work-journal/YYYY/MM.md` produces an atomic, idempotent append under a `## YYYY-MM-DD` header (re-running the same date is a no-op; killing mid-write leaves either the old or new file, never partial)
+  4. A simulated failure triggers the notification ladder in order — Teams "Notes to Self" first, falling back to OneDrive `FAILURE-*.md`, Windows Event Log, then local logfile — with each rung independently verifiable
+  5. State writes (`state.json`) are atomic, encode per-source watermarks plus a global `last_successful_run`, and survive a kill-mid-write without corruption
+**Plans**: TBD
+
+### Phase 2: Sources
+**Goal**: Each of the six sources implements the uniform `Source` protocol and yields canonical `ActivityItem` instances for any given time window. M365 sources honor Graph throttling and pagination; ADO honors continuation tokens and the correct Entra resource scope; local session readers tolerate BOM, partial last lines, locked files, and schema drift, and apply the deterministic pre-filter inline (95% size reduction before items leave the source).
+**Depends on**: Phase 1
+**Requirements**: M365-01, M365-02, M365-03, M365-04, M365-05, M365-06, ADO-01, ADO-02, ADO-03, ADO-04, SESS-01, SESS-02, SESS-03, SESS-04, SESS-05
+**Success Criteria** (what must be TRUE):
+  1. User can invoke each source independently (debug `fetch <source>` path) for a known-busy day and see real ActivityItems for Teams messages/mentions, sent and substantively-replied Outlook emails, attended calendar events, ADO PRs authored/reviewed and work items, and local Claude Code + Copilot CLI sessions
+  2. A multi-page Graph response (forced via small `$top`) is fully consumed via `@odata.nextLink`; a 429 with `Retry-After` is honored with exponential backoff and the run continues
+  3. ADO REST calls authenticate using the `499b84ac-1321-427f-aa17-267ca6975798/.default` Entra scope (no PATs anywhere), and a multi-page work-item or PR query loops through `x-ms-continuationtoken` until exhausted
+  4. The session reader successfully parses an active (mid-write) Claude Code JSONL with a partial last line and a UTF-8 BOM, and the resulting `ActivityItem` payload contains only user prompts, files modified, commands run, project path, and timestamp range — never raw assistant outputs or tool results
+  5. A failing source (forced 5xx, file-locked, malformed JSONL) does not abort the harvest; other sources still produce items and the failure is recorded as `fetch_status="failed"` for that source
+**Plans**: TBD
+
+### Phase 3: Filter + Summarize
+**Goal**: Calibrate the outcomes-first inclusion bar against real data. The Layer-1 deterministic pre-filter drops acknowledgments, auto-templates, declined meetings, drive-by approvals, and abandoned sessions before any LLM call. The Layer-2 Copilot CLI subprocess is hardened (UTF-8, `NO_COLOR`, `DEVNULL` stdin, timeout, ANSI strip), the prompt forbids vague-collaboration verbs and requires per-bullet citations, and a post-validation pass drops bullets without citations. A `dry-run --date` command produces a previewable summary without writing.
+**Depends on**: Phase 2
+**Requirements**: FILT-01, FILT-02, FILT-03, FILT-04, FILT-05, SUMM-01, SUMM-02, SUMM-03, SUMM-04, CLI-04
+**Success Criteria** (what must be TRUE):
+  1. User can run `work-journal dry-run --date YYYY-MM-DD` against a real past day and see a markdown summary printed to stdout with no journal file modified
+  2. Every bullet in the printed summary cites a source artifact (PR URL, email subject + date, work-item ID, meeting title, or session project path); bullets without citations are stripped by the post-validation pass before output
+  3. None of the forbidden vague-collaboration phrases ("collaborated extensively", "drove alignment", "facilitated", "leveraged", etc.) appear in any bullet across a sample of dry-runs
+  4. An empty-input day (zero qualifying ActivityItems after Layer-1 filter) produces an empty/near-empty entry without invoking the Copilot CLI; the journal honestly reflects "nothing substantive"
+  5. Each daily summary contains a per-source status header showing pre-filter and post-filter counts (e.g., "Teams: 12 messages → 3 substantive"), giving the user visibility into how aggressively each source was filtered
+**Plans**: TBD
+
+### Phase 4: Orchestration + Catch-up
+**Goal**: Compose the full pipeline through Phase 1-3 ports. The orchestrator plans per-day windows from `(last_successful_run, now]`, capped at 7 days, partitions by local-tz calendar day, fans out source fetches via `asyncio.gather(return_exceptions=True)`, runs filter → summarize → atomic-append per day, and saves state after each day so a mid-window failure resumes cleanly. Re-runs on a date with an existing `## YYYY-MM-DD` header are no-ops.
+**Depends on**: Phase 3
+**Requirements**: STATE-04, STATE-05, CLI-03
+**Success Criteria** (what must be TRUE):
+  1. User can run `work-journal run` after multiple days of inactivity (up to 7) and receive one journal entry per intervening calendar day, in chronological order, with older-than-7-day gaps silently skipped
+  2. A simulated mid-window failure on day 3 of a 5-day catch-up leaves days 1-2 fully written and `last_successful_run` advanced through day 2; the next run resumes from day 3 without duplicating days 1-2
+  3. Re-running for a date that already has a `## YYYY-MM-DD` header is a no-op (idempotent); the file is unchanged and exit is clean
+  4. The time-window math (UTC internal, local-tz day partitioning) correctly assigns a 6:30am email to its local-tz calendar day across a DST boundary
+**Plans**: TBD
+
+### Phase 5: Deployment + Polish
+**Goal**: Make the daily run actually run. A PowerShell install script registers the Windows Scheduled Tasks (daily 5:30pm `work-journal run` plus a weekly heartbeat that alarms if `last_successful_run` is older than 7 days), with the right combination of `StartWhenAvailable`, `WakeToRun`, explicit `Start In` working directory, and user (not SYSTEM) context. The README documents bootstrap, install, and uninstall. A `show` CLI lets the user view a journal file from the terminal.
+**Depends on**: Phase 4
+**Requirements**: DEPLOY-02, DEPLOY-03, DEPLOY-04, CLI-05
+**Success Criteria** (what must be TRUE):
+  1. User can run the install PowerShell script and have two scheduled tasks registered: a daily 5:30pm `work-journal run` and a weekly heartbeat task that surfaces an Event Log + toast alarm when `last_successful_run` is stale
+  2. The daily task fires correctly after the laptop wakes from sleep or after a missed trigger window (verified by manually disabling network during the scheduled time and re-enabling later); it runs in the user's session with the project folder as working directory, not SYSTEM and not System32
+  3. User can follow the README from a clean checkout to: install, run `work-journal bootstrap`, see the first dry-run preview, register the scheduled tasks, and confirm the next day's automated run produced an entry
+  4. User can run `work-journal show` to print the current month's journal (or `work-journal show YYYY-MM` for a specific month) to stdout
+**Plans**: TBD
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Foundation | 0/? | Not started | - |
+| 2. Sources | 0/? | Not started | - |
+| 3. Filter + Summarize | 0/? | Not started | - |
+| 4. Orchestration + Catch-up | 0/? | Not started | - |
+| 5. Deployment + Polish | 0/? | Not started | - |
+
+## Coverage
+
+- Total v1 requirements: 57
+- Mapped to phases: 57
+- Unmapped: 0
+- All v1 requirements have a home; no orphans.
+
+---
+*Roadmap created: 2026-05-07*
