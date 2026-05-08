@@ -189,3 +189,23 @@ No code-level gaps found.
 
 _Verified: 2026-05-07T20:50:00Z_
 _Verifier: Claude (gsd-verifier)_
+
+---
+
+## Post-Pivot Reverification — 2026-05-08
+
+The original verification ran against the MSAL implementation and flagged six items as `human_needed`. The 2026-05-08 auth pivot (MSAL → `az` CLI shell-out — see `01-CONTEXT.md` "Pivot — 2026-05-08") changed which of those are still meaningful. Status of each:
+
+| Original `human_needed` item | Post-pivot status | Evidence |
+|---|---|---|
+| Real Entra device-code bootstrap end-to-end on the laptop | **OBSOLETED** by tenant policy. New equivalent: `uv run work-journal bootstrap` borrows tokens from `az`, probes Graph `/me` (200 OK, returns UPN) and ADO `/_apis/connectionData?api-version=7.1-preview.1` (200 OK, returns display name). | Real-tenant run captured in `.planning/quick/260508-hcg-auth-az-pivot/SUMMARY.md` |
+| Silent refresh from non-interactive context | **VERIFIED (recontextualized)**. `az account get-access-token` is non-interactive when az's refresh token is fresh; `work-journal doctor` runs the same `auth.get_token` calls non-interactively and reports HEALTHY. | `uv run work-journal doctor` → 5/5 ✓ HEALTHY |
+| `doctor --test-notify` posts a real Teams Notes-to-Self message | **PERMANENTLY UNAVAILABLE under current auth.** az's pre-consented Graph scopes don't include `Chat.ReadWrite`; `POST /chats` returns 403 → `ChatScopeMissing`. Notify rung 1 (Teams) cascades to rung 2 (OneDrive `FAILURE-*.md`) per design. Re-evaluating in Phase 2 once a Graph-data auth source is selected. | Bootstrap output: `[SKIP] Notes-to-Self chatId not resolved — Teams notify rung will be unavailable` |
+| Atomic write under real OneDrive sync | **NOT YET RETESTED** post-pivot (orthogonal to auth changes). Phase 1 plan 01-03 unit tests cover the atomic-write contract; real-OneDrive smoke deferred to first Phase 2/4 daily-run integration. | Open |
+| Failure-notify ladder smoke against real Event Log | **PARTIALLY VERIFIED.** Rung 2 (OneDrive `FAILURE-*.md`) confirmed firing during pivot iteration when Graph 400/403 errors escaped the bootstrap (see `notify.rung_succeeded rung=onedrive_failure_md` log entries from 2026-05-08T19:39 and 19:43 runs). Rung 3 (Event Log via `eventcreate.exe`) not yet exercised in production — intended Phase 5 install/integration. | Real run logs |
+| Heartbeat task fires under Task Scheduler | **DEFERRED to Phase 5** (Task Scheduler registration). `work-journal heartbeat` returns exit 3 against current state (no successful daily run yet), as expected. | `uv run work-journal heartbeat` → exit 3 |
+
+**Net result:** Phase 1's success criteria are now satisfied at the appropriate auth layer. AUTH-01..05 in REQUIREMENTS.md have been annotated (`REVISED 2026-05-08`) to reflect the new delivery shape. The Teams rung is permanently down under az auth; OneDrive `FAILURE-*.md` is the primary failure surface until Phase 2 selects a Graph-data auth source that includes `Chat.ReadWrite`.
+
+_Reverified: 2026-05-08_
+_Reverifier: Claude (orchestrator + user manual smoke)_

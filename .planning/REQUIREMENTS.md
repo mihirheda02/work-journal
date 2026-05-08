@@ -7,11 +7,11 @@
 
 ### Authentication
 
-- [x] **AUTH-01**: User can run a `bootstrap` command that triggers MSAL device-code flow and acquires Entra tokens for both Microsoft Graph and Azure DevOps
-- [x] **AUTH-02**: Token cache persists across runs encrypted with Windows DPAPI in `%LOCALAPPDATA%/work-journal/`
-- [x] **AUTH-03**: Daily run uses the cached refresh token silently; no prompts during unattended execution
-- [x] **AUTH-04**: When the refresh token is expired or revoked (e.g., Conditional Access), the run fails with a distinct `AuthExpired` exception that triggers the failure-notify path with re-bootstrap instructions
-- [x] **AUTH-05**: ADO REST calls authenticate with Bearer token using scope `499b84ac-1321-427f-aa17-267ca6975798/.default` — no PATs
+- [x] **AUTH-01**: User can run a `bootstrap` command that acquires Entra tokens for both Microsoft Graph and Azure DevOps. *(REVISED 2026-05-08: corp CA blocked MSAL device-code; bootstrap now borrows tokens via `az account get-access-token`. See `phases/01-foundation/01-CONTEXT.md` Pivot section.)*
+- [x] **AUTH-02**: Token cache persists across runs encrypted under the user's Windows account. *(REVISED 2026-05-08: cache lives at `%USERPROFILE%/.azure/` and is owned by the Azure CLI; we no longer maintain a project-side DPAPI cache.)*
+- [x] **AUTH-03**: Daily run uses cached tokens silently; no prompts during unattended execution. *(Satisfied: `az account get-access-token` is non-interactive when az's refresh token is fresh.)*
+- [x] **AUTH-04**: When the cached token is expired or revoked (e.g., Conditional Access), the run fails with a distinct `AuthExpired` exception that triggers the failure-notify path. *(Satisfied: `auth.az_token` raises `AuthExpired` on `az` non-zero exit / `az login` required / AADSTS errors. Remediation message updated to "run `az login`".)*
+- [x] **AUTH-05**: ADO REST calls authenticate with Bearer token using scope `499b84ac-1321-427f-aa17-267ca6975798/.default` — no PATs. *(Satisfied: `az account get-access-token --resource 499b84ac-...` returns a bearer with the right scopes; bootstrap probe `GET /_apis/connectionData?api-version=7.1-preview.1` returns 200.)*
 
 ### Sources — Microsoft 365
 
@@ -80,7 +80,7 @@
 
 ### CLI Surface
 
-- [x] **CLI-01**: `work-journal bootstrap` — interactive Entra device-code flow, validates Graph + ADO access, writes initial state
+- [x] **CLI-01**: `work-journal bootstrap` — borrows tokens from `az` for Graph + ADO, validates both with probe calls, caches Notes-to-Self chatId (best-effort; skips gracefully if `Chat.ReadWrite` not granted), writes initial state. *(REVISED 2026-05-08: original spec called for "interactive Entra device-code flow"; corp CA blocked it. See `phases/01-foundation/01-CONTEXT.md` Pivot section.)*
 - [x] **CLI-02**: `work-journal doctor` — checks token cache, OneDrive path, Copilot CLI availability, and prints a health report
 - [ ] **CLI-03**: `work-journal run` — the daily-run entrypoint; what Task Scheduler invokes
 - [ ] **CLI-04**: `work-journal dry-run --date YYYY-MM-DD` — runs the full pipeline for a specific day, prints the summary, does NOT write to the journal
@@ -116,7 +116,7 @@ Deferred — acknowledged but not in current roadmap.
 |---------|--------|
 | Cloud GitHub Actions runner | Blocked by corporate Conditional Access on M365; can't see local session files; explicitly rejected during questioning |
 | Self-hosted GitHub Actions runner | Adds always-running agent process and registration overhead with no upside vs Task Scheduler for a single-user job |
-| Personal Access Tokens (ADO PATs) | Entra tokens via MSAL avoid rotation and align with modern auth guidance |
+| Personal Access Tokens (ADO PATs) | Entra tokens (via `az` borrowing today; originally MSAL) avoid rotation and align with modern auth guidance |
 | Sensitivity-label–based redaction or exclude lists in v1 | Trusting the corporate-OneDrive boundary; corp data stays in corp storage; user-defined lists deferred to v2 |
 | Sending raw transcript content to the LLM | Too expensive, too noisy; deterministic pre-filter on session JSONLs is mandatory |
 | MCP tools as a runtime dependency | MCP is session-only and unavailable to Task Scheduler; the script uses Graph/ADO REST directly |

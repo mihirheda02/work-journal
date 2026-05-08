@@ -24,7 +24,7 @@ Each daily entry must reflect *real outcomes and substantive contributions* — 
 - [ ] Pull last-24h activity from ADO (PRs authored, PRs reviewed with substantive comments, work items updated)
 - [ ] Mine local Claude Code session JSONLs (`~/.claude/projects/`) — extract user prompts, files modified, commands run; deterministic pre-filter before AI
 - [ ] Mine local Copilot CLI session state (`~/.copilot/session-state/`) — same deterministic pre-filter approach
-- [ ] Authenticate to Microsoft Graph and Azure DevOps via Entra (MSAL device-code flow, cached refresh token) — no PATs
+- [ ] Authenticate to Microsoft Graph and Azure DevOps via Entra (`az` CLI shell-out — borrowed tokens; no PATs). Note: az's pre-consented Graph scopes are admin/identity-shaped and don't include personal-data reads — Phase 2 fetchers will need a different Graph auth source.
 - [ ] Summarize the consolidated daily digest using `copilot -p` (GitHub Copilot CLI) invoked as a subprocess
 - [ ] "Outcomes + key threads" filter: include things Mihir produced/decided/changed, plus multi-turn conversations where he added context or reached a decision; drop one-line "thanks" / acknowledgments / pure receive
 - [ ] Append to monthly journal files: `<OneDrive>/work-journal/YYYY/MM.md` (auto-create year/month files)
@@ -35,7 +35,7 @@ Each daily entry must reflect *real outcomes and substantive contributions* — 
 
 - Cloud GitHub Actions runner — blocked by corporate conditional access on M365 and can't see local session files
 - Self-hosted GitHub Actions runner — adds always-running agent process and registration overhead with no upside over a Task Scheduler entry for a single-user job
-- Personal Access Tokens (ADO PATs) — Entra tokens via MSAL avoid rotation and align with modern auth guidance
+- Personal Access Tokens (ADO PATs) — Entra tokens (via `az` borrowing today; originally MSAL) avoid rotation and align with modern auth guidance
 - Sensitivity-label–based redaction or exclude lists — trusting the work-OneDrive boundary; corp data stays in corp storage
 - Sending raw transcript content to the LLM — too expensive, too noisy; deterministic pre-filter is mandatory
 - MCP tools as a runtime dependency — they are session-only and unavailable to Task Scheduler; the script uses Graph/ADO REST directly
@@ -54,10 +54,10 @@ Each daily entry must reflect *real outcomes and substantive contributions* — 
 
 ## Constraints
 
-- **Runtime**: Python 3.x — chosen over PowerShell for stronger MSAL / HTTP / JSONL ergonomics; chosen over Node/TS per Mihir's stated preference for PowerShell or Python on automation work
+- **Runtime**: Python 3.x — chosen over PowerShell for stronger HTTP / JSONL / pydantic ergonomics; chosen over Node/TS per Mihir's stated preference for PowerShell or Python on automation work
 - **Scheduler**: Windows Task Scheduler (no daemon, no extra runtime, native to OS)
 - **Time**: Daily trigger at ~5:30pm local; if laptop is off, runs at next wake; catch-up logic backfills missed days
-- **Auth**: MSAL device-code flow on first run; cached refresh token thereafter; re-prompt only when refresh token expires
+- **Auth**: borrows tokens from `az account get-access-token` — works for ADO; works for Graph identity calls only. Personal-data Graph scopes (`Chat.Read`, `Mail.Read`, `Calendars.Read`) need a separate auth source — open question for Phase 2. Originally planned MSAL device-code; corp Conditional Access (AADSTS53003 / AADSTS90094) blocked every direct-MSAL flow — see `.planning/phases/01-foundation/01-CONTEXT.md` "Pivot — 2026-05-08".
 - **AI**: GitHub Copilot CLI invoked via subprocess; no separate API key, no separate billing
 - **Storage**: Microsoft work OneDrive folder; monthly markdown files; append-only writes
 - **Catch-up window**: hard cap 7 days — older gaps are silently skipped (memory of those days is gone anyway)
@@ -69,8 +69,8 @@ Each daily entry must reflect *real outcomes and substantive contributions* — 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | Local Windows Task Scheduler over GH Actions | Easiest auth (existing M365/ADO sessions), can read local session files, no extra infrastructure for a solo job | — Pending |
-| Entra tokens via MSAL over PATs | No rotation, single auth surface for Graph + ADO, modern recommended path | — Pending |
-| Python over PowerShell or Node/TS | Best MSAL/HTTP/JSONL ergonomics + matches user preference for PowerShell/Python on automation | — Pending |
+| Entra tokens (`az` shell-out today; originally MSAL) over PATs | No rotation, single auth surface for ADO, modern recommended path. Phase 1 pivoted from MSAL to az after corp CA blocked every direct-MSAL flow — see `phases/01-foundation/01-CONTEXT.md` Pivot section | Decided 2026-05-08 |
+| Python over PowerShell or Node/TS | Best HTTP/JSONL/pydantic ergonomics + matches user preference for PowerShell/Python on automation | — Pending |
 | GitHub Copilot CLI as the summarization engine | Already licensed, no separate API/billing, headless `copilot -p` works fine | — Pending |
 | Deterministic pre-filter on session JSONLs before LLM | Files are huge and noise-dominated; ~95% reduction by extracting prompts/files/commands only | — Pending |
 | OneDrive (work) for storage, monthly files | Corp content in corp storage = policy-clean; phone access via OneDrive app; monthly rotation keeps files browsable | — Pending |
