@@ -1,0 +1,145 @@
+"""work-journal CLI: composition root for Phase 1 primitives.
+
+Per D-01: stdlib argparse only, no click/typer. Subparser per subcommand.
+Per RESEARCH Subsystem 5: setup logging FIRST (before state.load), bind run_id,
+route all uncaught exceptions through notify_failure -> ladder.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import uuid
+from datetime import datetime, timezone
+
+from work_journal import __version__
+from work_journal.exceptions import AuthExpired, StateSchemaMismatch, WorkJournalError
+from work_journal.obs import bind_run_id, get_logger, setup_logging
+
+EXIT_OK = 0
+EXIT_GENERIC_ERROR = 1
+EXIT_AUTH_EXPIRED = 2
+EXIT_HEARTBEAT_STALE = 3
+
+INTERACTIVE_SUBCOMMANDS = frozenset({"bootstrap", "doctor"})
+
+
+def new_run_id() -> str:
+    """Sortable timestamp + 8-char uuid suffix. Used for log correlation + notification subject."""
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"{ts}-{uuid.uuid4().hex[:8]}"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="work-journal",
+        description="Automated daily AI activity digest.",
+    )
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser(
+        "bootstrap",
+        help="Interactive Entra device-code flow + dual-scope validation",
+    )
+
+    d = sub.add_parser(
+        "doctor",
+        help="Health report: token cache, OneDrive, Copilot CLI, state, last-run age",
+    )
+    d.add_argument(
+        "--test-notify",
+        action="store_true",
+        help="Fire a test Teams Notes-to-Self message via the notify ladder",
+    )
+    d.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit health report as JSON to stdout",
+    )
+
+    sub.add_parser(
+        "heartbeat",
+        help=(
+            "Weekly staleness check (NOTIF-03 / D-07): exit non-zero + Event Log "
+            "if last_successful_run > 7 days old"
+        ),
+    )
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    run_id = new_run_id()
+    setup_logging(
+        interactive=(args.cmd in INTERACTIVE_SUBCOMMANDS),
+        run_id=run_id,
+    )
+    bind_run_id(run_id)
+    log = get_logger("cli")
+    log.info("cli.invoked", cmd=args.cmd, run_id=run_id)
+
+    # Lazy imports of subcommand modules so a broken import in one doesn't break --version
+    try:
+        if args.cmd == "bootstrap":
+            from work_journal.cli.bootstrap import cmd_bootstrap
+
+            return cmd_bootstrap(run_id=run_id)
+        if args.cmd == "doctor":
+            from work_journal.cli.doctor import cmd_doctor
+
+            return cmd_doctor(
+                run_id=run_id,
+                test_notify=args.test_notify,
+                as_json=args.json,
+            )
+        if args.cmd == "heartbeat":
+            from work_journal.cli.heartbeat import cmd_heartbeat
+
+            return cmd_heartbeat(run_id=run_id)
+    except AuthExpired as e:
+        log.error("cli.auth_expired", error=str(e))
+        _safe_notify(e, run_id)
+        print(
+            f"\nERROR: {e}\nRemediation: run `work-journal bootstrap` to re-authenticate.",
+            file=sys.stderr,
+        )
+        return EXIT_AUTH_EXPIRED
+    except StateSchemaMismatch as e:
+        log.error("cli.state_schema_mismatch", error=str(e))
+        print(f"\nERROR: {e}", file=sys.stderr)
+        return EXIT_GENERIC_ERROR
+    except WorkJournalError as e:
+        log.error("cli.work_journal_error", error=str(e))
+        _safe_notify(e, run_id)
+        print(f"\nERROR: {e}", file=sys.stderr)
+        return EXIT_GENERIC_ERROR
+    except Exception as e:  # noqa: BLE001 — top-level safety net
+        log.exception("cli.unhandled", error=str(e))
+        _safe_notify(e, run_id)
+        print(f"\nUNEXPECTED ERROR: {e}", file=sys.stderr)
+        return EXIT_GENERIC_ERROR
+
+    return EXIT_GENERIC_ERROR  # unreachable; required=True on subparser
+
+
+def _safe_notify(error: BaseException, run_id: str) -> None:
+    """Run notify_failure with best-effort error swallowing — must never re-raise."""
+    try:
+        from work_journal import notify, state
+
+        try:
+            s = state.load()
+        except Exception:
+            from work_journal.state import RunState
+
+            s = RunState()  # fresh state if load fails (notify ladder needs *something*)
+        notify.notify_failure(error, run_id=run_id, state=s)
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    sys.exit(main())
