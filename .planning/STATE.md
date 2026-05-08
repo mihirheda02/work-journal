@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-stopped_at: "Phase 1 context gathered (4 gray areas resolved: CLI, models, logging, heartbeat)."
-last_updated: "2026-05-08T19:46:34.319Z"
+stopped_at: "Phase 2 context gathered (4 gray areas resolved: Graph auth, pre-filter line, session granularity, substantive threshold)"
+last_updated: "2026-05-08T23:33:13.918Z"
 progress:
   total_phases: 5
   completed_phases: 1
@@ -32,7 +32,7 @@ Plan: 7 of 7
 - **Phase:** 2
 - **Plan:** Not started
 - **Status:** Ready to plan (Phase 2 will need to lock Graph-data auth — az tokens lack Chat/Mail/Calendar scopes)
-- **Resume file:** `.planning/phases/01-foundation/01-CONTEXT.md` (see "Pivot — 2026-05-08")
+- **Resume file:** .planning/phases/02-sources/02-CONTEXT.md
 - **Progress:** Phase 1 implemented + verified against real corp tenant (1/5 phases done)
 
 ```
@@ -45,7 +45,6 @@ Phases: [■ ▢ ▢ ▢ ▢]   20% complete
 |------------|--------------------------------------------|------------------------------------------------------------------------|
 | 2026-05-08 | [auth-az-pivot](quick/260508-hcg-auth-az-pivot/SUMMARY.md) | MSAL/DPAPI/broker tier replaced with `az account get-access-token` shell-out — bootstrap + doctor pass against real corp tenant |
 | 2026-05-08 | [toast-notify-rung](quick/260508-kuj-toast-notify-rung/SUMMARY.md) | Added Windows toast as notify-ladder rung 2 (between dead Teams and OneDrive `FAILURE-*.md`); zero-dep PowerShell + `Windows.UI.Notifications` COM; smoke-confirmed on user's machine |
-
 
 ## Performance Metrics
 
@@ -88,7 +87,7 @@ Phases: [■ ▢ ▢ ▢ ▢]   20% complete
 
 ## Session Continuity
 
-- **Stopped at:** Phase 1 context gathered (4 gray areas resolved: CLI, models, logging, heartbeat).
+- **Stopped at:** Phase 2 context gathered (4 gray areas resolved: Graph auth, pre-filter line, session granularity, substantive threshold)
 - **Next action:** Run `/gsd-plan-phase 1` to produce PLAN.md from the captured context.
 - **Resume file:** `.planning/phases/01-foundation/01-CONTEXT.md`
 - **Files of interest:**
