@@ -619,20 +619,20 @@ Per the project's nyquist_validation default (assumed enabled), every Phase 1 su
 
 ---
 
-## Open Questions for Planner
+## Open Questions for Planner (RESOLVED)
 
-1. **`CLIENT_ID` / `TENANT_ID` configuration source** — `.env` (CONTEXT lists `python-dotenv` as optional), `pyproject.toml`, or hardcoded in a `config.py`? Recommend `.env` loaded via `python-dotenv` IF present; else stdlib `os.environ` lookup with a clear error from `bootstrap`.
+1. **`CLIENT_ID` / `TENANT_ID` configuration source** — `.env` (CONTEXT lists `python-dotenv` as optional), `pyproject.toml`, or hardcoded in a `config.py`? Recommend `.env` loaded via `python-dotenv` IF present; else stdlib `os.environ` lookup with a clear error from `bootstrap`. **RESOLVED:** stdlib `.env` parser per Plan 01 Task 1-01-01 (no python-dotenv dep).
 
-2. **Per-month vs global file lock** for atomic OneDrive writes — recommend per-month-file `.lock` next to `MM.md`; planner confirms.
+2. **Per-month vs global file lock** for atomic OneDrive writes — recommend per-month-file `.lock` next to `MM.md`; planner confirms. **RESOLVED:** per-month `.lock` sibling file via msvcrt per Plan 03.
 
-3. **`doctor` exact output format and exit codes** — text + ✓/✗ to stdout? `--json` for machine consumption? Exit 0 if all healthy, exit 1 if any failure? Planner decides.
+3. **`doctor` exact output format and exit codes** — text + ✓/✗ to stdout? `--json` for machine consumption? Exit 0 if all healthy, exit 1 if any failure? Planner decides. **RESOLVED:** ✓/✗ symbols + `--json` flag + exit 0 healthy / 1 unhealthy per Plan 06.
 
-4. **`processed_session_ids` cap location** — pydantic validator with `max_length=500` + LRU helper, or orchestrator-side trim? Phase 1 needs the field defined; Phase 2 will write to it.
+4. **`processed_session_ids` cap location** — pydantic validator with `max_length=500` + LRU helper, or orchestrator-side trim? Phase 1 needs the field defined; Phase 2 will write to it. **RESOLVED:** pydantic v2 field validator + LRU helper, cap=500 per Plan 04.
 
-5. **Bootstrap probe set finality** — confirmed `GET /me` (Graph) and `GET /_apis/connectionData` (ADO). Anything else? Specifically: should bootstrap *also* resolve+cache the Notes-to-Self chatId so the notify ladder is hot the first time it's needed?
+5. **Bootstrap probe set finality** — confirmed `GET /me` (Graph) and `GET /_apis/connectionData` (ADO). Anything else? Specifically: should bootstrap *also* resolve+cache the Notes-to-Self chatId so the notify ladder is hot the first time it's needed? **RESOLVED:** `cmd_bootstrap` probes Graph + ADO scopes and pre-resolves Notes-to-Self chatId per Plan 06.
 
-6. **Notes-to-Self resolution method** — recommended path: at bootstrap, `POST /chats` with `chatType=oneOnOne` + `members=[me]` (Graph treats this as idempotent and returns the existing self-chat). Fallback: filter `GET /me/chats?$filter=chatType eq 'oneOnOne'` for single-member chats. Planner confirms which to ship.
+6. **Notes-to-Self resolution method** — recommended path: at bootstrap, `POST /chats` with `chatType=oneOnOne` + `members=[me]` (Graph treats this as idempotent and returns the existing self-chat). Fallback: filter `GET /me/chats?$filter=chatType eq 'oneOnOne'` for single-member chats. Planner confirms which to ship. **RESOLVED:** `POST /chats` with `members: [self]` (idempotent — Graph returns existing if present) per Plan 05.
 
-7. **Confirm Phase 1 ships NO Task Scheduler XML or PowerShell** — only the `pip install -e .` packaging surface (DEPLOY-01). Per CONTEXT.md deferred, registration is Phase 5. Worth re-confirming so the planner doesn't accidentally pull DEPLOY-02/03 in.
+7. **Confirm Phase 1 ships NO Task Scheduler XML or PowerShell** — only the `pip install -e .` packaging surface (DEPLOY-01). Per CONTEXT.md deferred, registration is Phase 5. Worth re-confirming so the planner doesn't accidentally pull DEPLOY-02/03 in. **RESOLVED:** deferred to Phase 5 (DEPLOY-02/03); DEPLOY-01 satisfied by Plan 01 packaging per VALIDATION.md.
 
 ## RESEARCH COMPLETE
