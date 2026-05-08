@@ -4,7 +4,7 @@ milestone: v1.0
 milestone_name: milestone
 status: planning
 stopped_at: "Phase 1 context gathered (4 gray areas resolved: CLI, models, logging, heartbeat)."
-last_updated: "2026-05-08T03:48:16.697Z"
+last_updated: "2026-05-08T19:46:34.319Z"
 progress:
   total_phases: 5
   completed_phases: 1
@@ -25,19 +25,26 @@ progress:
 
 ## Current Position
 
-Phase: 01 (foundation) — EXECUTING
-Plan: 1 of 7
+Phase: 01 (foundation) — COMPLETE (incl. 2026-05-08 auth pivot to `az` shell-out)
+Plan: 7 of 7
 
 - **Milestone:** v1 (initial delivery)
 - **Phase:** 2
 - **Plan:** Not started
-- **Status:** Ready to plan
-- **Resume file:** `.planning/phases/01-foundation/01-CONTEXT.md`
-- **Progress:** Roadmap complete; Phase 1 context captured; 0/5 phases implemented
+- **Status:** Ready to plan (Phase 2 will need to lock Graph-data auth — az tokens lack Chat/Mail/Calendar scopes)
+- **Resume file:** `.planning/phases/01-foundation/01-CONTEXT.md` (see "Pivot — 2026-05-08")
+- **Progress:** Phase 1 implemented + verified against real corp tenant (1/5 phases done)
 
 ```
-Phases: [▢ ▢ ▢ ▢ ▢]   0% complete
+Phases: [■ ▢ ▢ ▢ ▢]   20% complete
 ```
+
+## Quick Tasks Completed
+
+| Date       | Slug                                       | Outcome                                                                |
+|------------|--------------------------------------------|------------------------------------------------------------------------|
+| 2026-05-08 | [auth-az-pivot](quick/260508-hcg-auth-az-pivot/SUMMARY.md) | MSAL/DPAPI/broker tier replaced with `az account get-access-token` shell-out — bootstrap + doctor pass against real corp tenant |
+
 
 ## Performance Metrics
 
