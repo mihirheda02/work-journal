@@ -7,11 +7,11 @@
 
 ### Authentication
 
-- [ ] **AUTH-01**: User can run a `bootstrap` command that triggers MSAL device-code flow and acquires Entra tokens for both Microsoft Graph and Azure DevOps
-- [ ] **AUTH-02**: Token cache persists across runs encrypted with Windows DPAPI in `%LOCALAPPDATA%/work-journal/`
-- [ ] **AUTH-03**: Daily run uses the cached refresh token silently; no prompts during unattended execution
-- [ ] **AUTH-04**: When the refresh token is expired or revoked (e.g., Conditional Access), the run fails with a distinct `AuthExpired` exception that triggers the failure-notify path with re-bootstrap instructions
-- [ ] **AUTH-05**: ADO REST calls authenticate with Bearer token using scope `499b84ac-1321-427f-aa17-267ca6975798/.default` — no PATs
+- [x] **AUTH-01**: User can run a `bootstrap` command that triggers MSAL device-code flow and acquires Entra tokens for both Microsoft Graph and Azure DevOps
+- [x] **AUTH-02**: Token cache persists across runs encrypted with Windows DPAPI in `%LOCALAPPDATA%/work-journal/`
+- [x] **AUTH-03**: Daily run uses the cached refresh token silently; no prompts during unattended execution
+- [x] **AUTH-04**: When the refresh token is expired or revoked (e.g., Conditional Access), the run fails with a distinct `AuthExpired` exception that triggers the failure-notify path with re-bootstrap instructions
+- [x] **AUTH-05**: ADO REST calls authenticate with Bearer token using scope `499b84ac-1321-427f-aa17-267ca6975798/.default` — no PATs
 
 ### Sources — Microsoft 365
 
@@ -54,49 +54,49 @@
 
 ### Journal Storage (Atomic Append)
 
-- [ ] **JOUR-01**: Journal files live at `<work-OneDrive>/work-journal/YYYY/MM.md` — one markdown file per month, year folders auto-created
-- [ ] **JOUR-02**: Each daily entry is appended under a `## YYYY-MM-DD` header
-- [ ] **JOUR-03**: Append is atomic: read full file → splice new section → write to `.tmp` → `os.replace`. NEVER `open(..., 'a')`
-- [ ] **JOUR-04**: Per-month file lock prevents concurrent writes
-- [ ] **JOUR-05**: Re-running for a date that already has a `## YYYY-MM-DD` header is a no-op (idempotent); separate `--force` flag would be required to overwrite (out of v1 scope)
-- [ ] **JOUR-06**: OneDrive root path is discovered via the `%OneDriveCommercial%` environment variable, with explicit error if not set
+- [x] **JOUR-01**: Journal files live at `<work-OneDrive>/work-journal/YYYY/MM.md` — one markdown file per month, year folders auto-created
+- [x] **JOUR-02**: Each daily entry is appended under a `## YYYY-MM-DD` header
+- [x] **JOUR-03**: Append is atomic: read full file → splice new section → write to `.tmp` → `os.replace`. NEVER `open(..., 'a')`
+- [x] **JOUR-04**: Per-month file lock prevents concurrent writes
+- [x] **JOUR-05**: Re-running for a date that already has a `## YYYY-MM-DD` header is a no-op (idempotent); separate `--force` flag would be required to overwrite (out of v1 scope)
+- [x] **JOUR-06**: OneDrive root path is discovered via the `%OneDriveCommercial%` environment variable, with explicit error if not set
 
 ### State (Catch-up & Resumability)
 
-- [ ] **STATE-01**: `state.json` records per-source watermarks AND a global `last_successful_run` timestamp
-- [ ] **STATE-02**: Global `last_successful_run` advances only when ALL sources reported ok in a given run
-- [ ] **STATE-03**: Per-source watermarks advance independently (a Graph 429 mid-run does not lose ADO progress)
+- [x] **STATE-01**: `state.json` records per-source watermarks AND a global `last_successful_run` timestamp
+- [x] **STATE-02**: Global `last_successful_run` advances only when ALL sources reported ok in a given run
+- [x] **STATE-03**: Per-source watermarks advance independently (a Graph 429 mid-run does not lose ADO progress)
 - [ ] **STATE-04**: Each run computes the time window as `(last_successful_run, now)` and partitions it by calendar day
 - [ ] **STATE-05**: Catch-up window is hard-capped at 7 days; older gaps are silently skipped
-- [ ] **STATE-06**: All time-window math (TZ, DST, midnight boundaries, 7-day cap) lives in a single pure module isolated for unit testing
-- [ ] **STATE-07**: Internal time math is in UTC; only journal-day partitioning uses local timezone
-- [ ] **STATE-08**: State writes are atomic (same temp + `os.replace` pattern as journal writes)
+- [x] **STATE-06**: All time-window math (TZ, DST, midnight boundaries, 7-day cap) lives in a single pure module isolated for unit testing
+- [x] **STATE-07**: Internal time math is in UTC; only journal-day partitioning uses local timezone
+- [x] **STATE-08**: State writes are atomic (same temp + `os.replace` pattern as journal writes)
 
 ### Failure Notification
 
-- [ ] **NOTIF-01**: On run failure, the script attempts to post a "Notes to Self" Teams message via Graph (`POST /me/chats/{notesToSelfId}/messages`) describing what broke and what to do (e.g., re-bootstrap)
-- [ ] **NOTIF-02**: If the Teams notify itself fails (e.g., AuthExpired prevents both fetch and notify), the failure falls through to: write a `FAILURE-YYYY-MM-DD.md` to OneDrive root → write to Windows Event Log → write to a local logfile
-- [ ] **NOTIF-03**: A separate weekly heartbeat scheduled task checks `last_successful_run` and surfaces an alarm (Event Log + toast) if it is older than 7 days
+- [x] **NOTIF-01**: On run failure, the script attempts to post a "Notes to Self" Teams message via Graph (`POST /me/chats/{notesToSelfId}/messages`) describing what broke and what to do (e.g., re-bootstrap)
+- [x] **NOTIF-02**: If the Teams notify itself fails (e.g., AuthExpired prevents both fetch and notify), the failure falls through to: write a `FAILURE-YYYY-MM-DD.md` to OneDrive root → write to Windows Event Log → write to a local logfile
+- [x] **NOTIF-03**: A separate weekly heartbeat scheduled task checks `last_successful_run` and surfaces an alarm (Event Log + toast) if it is older than 7 days
 
 ### CLI Surface
 
-- [ ] **CLI-01**: `work-journal bootstrap` — interactive Entra device-code flow, validates Graph + ADO access, writes initial state
-- [ ] **CLI-02**: `work-journal doctor` — checks token cache, OneDrive path, Copilot CLI availability, and prints a health report
+- [x] **CLI-01**: `work-journal bootstrap` — interactive Entra device-code flow, validates Graph + ADO access, writes initial state
+- [x] **CLI-02**: `work-journal doctor` — checks token cache, OneDrive path, Copilot CLI availability, and prints a health report
 - [ ] **CLI-03**: `work-journal run` — the daily-run entrypoint; what Task Scheduler invokes
 - [ ] **CLI-04**: `work-journal dry-run --date YYYY-MM-DD` — runs the full pipeline for a specific day, prints the summary, does NOT write to the journal
 - [ ] **CLI-05**: `work-journal show [YYYY-MM]` — prints a journal file (current month if argument omitted)
 
 ### Deployment
 
-- [ ] **DEPLOY-01**: Project installs via `pip install -e .` in a venv; `pyproject.toml` defines a console script entry point named `work-journal`
+- [x] **DEPLOY-01**: Project installs via `pip install -e .` in a venv; `pyproject.toml` defines a console script entry point named `work-journal`
 - [ ] **DEPLOY-02**: A PowerShell install script registers two Windows Scheduled Tasks: a daily 5:30pm `work-journal run` task and a weekly heartbeat task
 - [ ] **DEPLOY-03**: The daily task is configured with `StartWhenAvailable=true` (catch missed triggers when laptop wakes), `WakeToRun=true` (wake from sleep), explicit `Start In` working directory, and runs as the user (not SYSTEM)
 - [ ] **DEPLOY-04**: README documents bootstrap walkthrough and uninstall steps
 
 ### Observability
 
-- [ ] **OBS-01**: All runs log structured events (`structlog`) to a rotating local logfile in `%LOCALAPPDATA%/work-journal/logs/`
-- [ ] **OBS-02**: Log rotation keeps last 14 days; older logs auto-pruned
+- [x] **OBS-01**: All runs log structured events (`structlog`) to a rotating local logfile in `%LOCALAPPDATA%/work-journal/logs/`
+- [x] **OBS-02**: Log rotation keeps last 14 days; older logs auto-pruned
 
 ## v2 Requirements
 
@@ -133,11 +133,11 @@ Deferred — acknowledged but not in current roadmap.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| AUTH-01 | Phase 1 | Pending |
-| AUTH-02 | Phase 1 | Pending |
-| AUTH-03 | Phase 1 | Pending |
-| AUTH-04 | Phase 1 | Pending |
-| AUTH-05 | Phase 1 | Pending |
+| AUTH-01 | Phase 1 | Complete |
+| AUTH-02 | Phase 1 | Complete |
+| AUTH-03 | Phase 1 | Complete |
+| AUTH-04 | Phase 1 | Complete |
+| AUTH-05 | Phase 1 | Complete |
 | M365-01 | Phase 2 | Pending |
 | M365-02 | Phase 2 | Pending |
 | M365-03 | Phase 2 | Pending |
@@ -162,34 +162,34 @@ Deferred — acknowledged but not in current roadmap.
 | SUMM-02 | Phase 3 | Pending |
 | SUMM-03 | Phase 3 | Pending |
 | SUMM-04 | Phase 3 | Pending |
-| JOUR-01 | Phase 1 | Pending |
-| JOUR-02 | Phase 1 | Pending |
-| JOUR-03 | Phase 1 | Pending |
-| JOUR-04 | Phase 1 | Pending |
-| JOUR-05 | Phase 1 | Pending |
-| JOUR-06 | Phase 1 | Pending |
-| STATE-01 | Phase 1 | Pending |
-| STATE-02 | Phase 1 | Pending |
-| STATE-03 | Phase 1 | Pending |
+| JOUR-01 | Phase 1 | Complete |
+| JOUR-02 | Phase 1 | Complete |
+| JOUR-03 | Phase 1 | Complete |
+| JOUR-04 | Phase 1 | Complete |
+| JOUR-05 | Phase 1 | Complete |
+| JOUR-06 | Phase 1 | Complete |
+| STATE-01 | Phase 1 | Complete |
+| STATE-02 | Phase 1 | Complete |
+| STATE-03 | Phase 1 | Complete |
 | STATE-04 | Phase 4 | Pending |
 | STATE-05 | Phase 4 | Pending |
-| STATE-06 | Phase 1 | Pending |
-| STATE-07 | Phase 1 | Pending |
-| STATE-08 | Phase 1 | Pending |
-| NOTIF-01 | Phase 1 | Pending |
-| NOTIF-02 | Phase 1 | Pending |
-| NOTIF-03 | Phase 1 | Pending |
-| CLI-01 | Phase 1 | Pending |
-| CLI-02 | Phase 1 | Pending |
+| STATE-06 | Phase 1 | Complete |
+| STATE-07 | Phase 1 | Complete |
+| STATE-08 | Phase 1 | Complete |
+| NOTIF-01 | Phase 1 | Complete |
+| NOTIF-02 | Phase 1 | Complete |
+| NOTIF-03 | Phase 1 | Complete |
+| CLI-01 | Phase 1 | Complete |
+| CLI-02 | Phase 1 | Complete |
 | CLI-03 | Phase 4 | Pending |
 | CLI-04 | Phase 3 | Pending |
 | CLI-05 | Phase 5 | Pending |
-| DEPLOY-01 | Phase 1 | Pending |
+| DEPLOY-01 | Phase 1 | Complete |
 | DEPLOY-02 | Phase 5 | Pending |
 | DEPLOY-03 | Phase 5 | Pending |
 | DEPLOY-04 | Phase 5 | Pending |
-| OBS-01 | Phase 1 | Pending |
-| OBS-02 | Phase 1 | Pending |
+| OBS-01 | Phase 1 | Complete |
+| OBS-02 | Phase 1 | Complete |
 
 **Coverage:**
 - v1 requirements: 57 total (recount during roadmap creation; original header listed 53 — corrected here)
