@@ -29,7 +29,14 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   3. A test write to `<OneDrive>/work-journal/YYYY/MM.md` produces an atomic, idempotent append under a `## YYYY-MM-DD` header (re-running the same date is a no-op; killing mid-write leaves either the old or new file, never partial)
   4. A simulated failure triggers the notification ladder in order — Teams "Notes to Self" first, falling back to OneDrive `FAILURE-*.md`, Windows Event Log, then local logfile — with each rung independently verifiable
   5. State writes (`state.json`) are atomic, encode per-source watermarks plus a global `last_successful_run`, and survive a kill-mid-write without corruption
-**Plans**: TBD
+**Plans**: 7 plans
+- [ ] 01-01-PLAN.md — project scaffold + Wave 0 (pyproject.toml, src layout, exceptions, conftest, ruff/pytest config; satisfies DEPLOY-01)
+- [ ] 01-02-PLAN.md — MSAL device-code + DPAPI cache + dual-scope silent refresh + AuthExpired propagation (AUTH-01..05)
+- [ ] 01-03-PLAN.md — atomic OneDrive markdown writer (read-splice-temp-replace, msvcrt per-month lock, FilesOnDemand errno-22 retry, idempotent line-anchored header) (JOUR-01..06)
+- [ ] 01-04-PLAN.md — atomic state.json (pydantic v2 schema, schema_version gate, per-source watermarks, processed_session_ids cap) + util/timewindow.py pure module with DST tests (STATE-01..03,06..08)
+- [ ] 01-05-PLAN.md — failure-notify ladder (Teams Notes-to-Self -> OneDrive FAILURE-*.md -> Event Log via eventcreate.exe -> local log) + heartbeat staleness check (NOTIF-01..03)
+- [ ] 01-06-PLAN.md — CLI surface (argparse: bootstrap, doctor, heartbeat, --version) + composition root + run_id + top-level exception routing (CLI-01,02; NOTIF-03/D-07)
+- [ ] 01-07-PLAN.md — structlog dual-sink (JSON file + key=value stdout) with TimedRotatingFileHandler 14-day rotation + token redaction processor (OBS-01,02; T-1-02 mitigation)
 
 ### Phase 2: Sources
 **Goal**: Each of the six sources implements the uniform `Source` protocol and yields canonical `ActivityItem` instances for any given time window. M365 sources honor Graph throttling and pagination; ADO honors continuation tokens and the correct Entra resource scope; local session readers tolerate BOM, partial last lines, locked files, and schema drift, and apply the deterministic pre-filter inline (95% size reduction before items leave the source).
@@ -81,7 +88,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation | 0/? | Not started | - |
+| 1. Foundation | 0/7 | Planned | - |
 | 2. Sources | 0/? | Not started | - |
 | 3. Filter + Summarize | 0/? | Not started | - |
 | 4. Orchestration + Catch-up | 0/? | Not started | - |
