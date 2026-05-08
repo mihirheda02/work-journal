@@ -139,13 +139,16 @@ def test_teams_message_truncated_at_500_chars():
 # ---- NOTIF-02: cascade semantics ----
 
 def test_rung_cascade_on_failure(tmp_state_dir: Path):
-    """Rung 1 raises -> rung 2 invoked -> rung 2 succeeds -> rungs 3 and 4 NOT called."""
+    """Rung 1 raises -> rung 2 (toast) invoked -> rung 2 succeeds -> rungs 3-5 NOT called."""
     state = RunState()
-    teams_calls, onedrive_calls, eventlog_calls = [], [], []
+    teams_calls, toast_calls, onedrive_calls, eventlog_calls = [], [], [], []
 
     def teams_fn(e, r, s):
         teams_calls.append(1)
         raise RuntimeError("teams down")
+
+    def toast_fn(e, r):
+        toast_calls.append(1)
 
     def onedrive_fn(e, r):
         onedrive_calls.append(1)
@@ -159,31 +162,50 @@ def test_rung_cascade_on_failure(tmp_state_dir: Path):
         run_id="r",
         state=state,
         teams_fn=teams_fn,
+        toast_fn=toast_fn,
         onedrive_fn=onedrive_fn,
         eventlog_fn=eventlog_fn,
     )
-    assert result == "onedrive_failure_md"
+    assert result == "toast"
     assert len(teams_calls) == 1
-    assert len(onedrive_calls) == 1
+    assert len(toast_calls) == 1
+    assert len(onedrive_calls) == 0
     assert len(eventlog_calls) == 0
 
 
+def test_cascade_skips_dead_teams_and_toast_to_onedrive(tmp_state_dir: Path):
+    """Rungs 1+2 both fail (Teams scope-missing, toast machine without PowerShell?) -> OneDrive succeeds."""
+    state = RunState()
+
+    def teams_fn(e, r, s): raise RuntimeError("teams scope missing")
+    def toast_fn(e, r): raise RuntimeError("powershell missing")
+    def onedrive_fn(e, r): return Path("/fake/FAILURE-r.md")
+
+    result = notify_failure(
+        error=RuntimeError("orig"), run_id="r", state=state,
+        teams_fn=teams_fn, toast_fn=toast_fn, onedrive_fn=onedrive_fn,
+    )
+    assert result == "onedrive_failure_md"
+
+
 def test_full_cascade_to_local_log(tmp_state_dir: Path):
-    """All upper rungs fail; rung 4 (local log) succeeds."""
+    """All upper rungs fail; rung 5 (local log) succeeds."""
     state = RunState()
 
     def teams_fn(e, r, s): raise RuntimeError("teams")
+    def toast_fn(e, r): raise RuntimeError("toast")
     def onedrive_fn(e, r): raise RuntimeError("onedrive")
     def eventlog_fn(e, r): raise RuntimeError("eventlog")
 
     result = notify_failure(
         error=RuntimeError("orig"), run_id="r", state=state,
-        teams_fn=teams_fn, onedrive_fn=onedrive_fn, eventlog_fn=eventlog_fn,
+        teams_fn=teams_fn, toast_fn=toast_fn,
+        onedrive_fn=onedrive_fn, eventlog_fn=eventlog_fn,
     )
     assert result == "local_log"
 
 
-def test_rung4_never_raises(tmp_state_dir: Path):
+def test_final_rung_never_raises(tmp_state_dir: Path):
     """Final rung (local log) is wrapped in try/except too — even if logger.error throws,
     notify_failure returns None instead of propagating."""
     state = RunState()
@@ -191,12 +213,14 @@ def test_rung4_never_raises(tmp_state_dir: Path):
     bad_logger.error.side_effect = RuntimeError("logger broken")
 
     def teams_fn(e, r, s): raise RuntimeError("teams")
+    def toast_fn(e, r): raise RuntimeError("toast")
     def onedrive_fn(e, r): raise RuntimeError("onedrive")
     def eventlog_fn(e, r): raise RuntimeError("eventlog")
 
     result = notify_failure(
         error=RuntimeError("orig"), run_id="r", state=state,
-        teams_fn=teams_fn, onedrive_fn=onedrive_fn, eventlog_fn=eventlog_fn,
+        teams_fn=teams_fn, toast_fn=toast_fn,
+        onedrive_fn=onedrive_fn, eventlog_fn=eventlog_fn,
         logger=bad_logger,
     )
     assert result is None
@@ -275,3 +299,75 @@ def test_heartbeat_never_run_treated_stale():
     state = RunState(last_successful_run_utc=None)
     rc = heartbeat_check(state, now=lambda: now, eventlog_fn=lambda e, r: None)
     assert rc == 3
+
+
+# ---- Rung 2: Windows toast notification ----
+
+def test_toast_invokes_powershell_with_env_vars(monkeypatch):
+    """notify_toast shells out to powershell.exe with title+body via env vars (no injection)."""
+    from work_journal.notify import toast as toast_mod
+    captured = {}
+
+    def fake_run(args, **kwargs):
+        captured["args"] = args
+        captured["env"] = kwargs.get("env", {})
+        captured["input"] = kwargs.get("input", "")
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(toast_mod.subprocess, "run", fake_run)
+    toast_mod.notify_toast(RuntimeError("boom-msg"), run_id="run-123")
+
+    assert captured["args"][0] == "powershell.exe"
+    assert "-NoProfile" in captured["args"]
+    assert "-NonInteractive" in captured["args"]
+    # Title and body land in env vars, NOT interpolated into the script
+    assert captured["env"]["WJ_TOAST_TITLE"] == "work-journal failure (run run-123)"
+    assert "boom-msg" in captured["env"]["WJ_TOAST_BODY"]
+    # Body explains where the markdown trail is
+    assert "FAILURE-" in captured["env"]["WJ_TOAST_BODY"]
+    # Script source itself does NOT contain the user-controlled error text
+    assert "boom-msg" not in captured["input"]
+
+
+def test_toast_raises_on_nonzero_exit_so_ladder_cascades(monkeypatch):
+    from work_journal.notify import toast as toast_mod
+
+    def fake_run(args, **kwargs):
+        return MagicMock(returncode=1, stdout="", stderr="powershell parse error")
+
+    monkeypatch.setattr(toast_mod.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError, match="toast notify exit=1"):
+        toast_mod.notify_toast(RuntimeError("x"), run_id="r")
+
+
+def test_toast_sanitizes_token_in_body(monkeypatch):
+    """Token-shaped substrings in the error message must be redacted before egress."""
+    from work_journal.notify import toast as toast_mod
+    captured = {}
+
+    def fake_run(args, **kwargs):
+        captured["env"] = kwargs.get("env", {})
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(toast_mod.subprocess, "run", fake_run)
+    err = RuntimeError("Bearer abc.def.ghi-this-is-a-token leaked in trace")
+    toast_mod.notify_toast(err, run_id="r")
+    # _sanitize.sanitize_for_notification redacts Bearer / access_token shapes
+    assert "abc.def.ghi" not in captured["env"]["WJ_TOAST_BODY"]
+
+
+def test_toast_truncates_long_body(monkeypatch):
+    from work_journal.notify import toast as toast_mod
+    captured = {}
+
+    def fake_run(args, **kwargs):
+        captured["env"] = kwargs.get("env", {})
+        return MagicMock(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(toast_mod.subprocess, "run", fake_run)
+    long = "x" * 10_000
+    toast_mod.notify_toast(RuntimeError(long), run_id="r")
+    # MAX_TOAST_BODY_CHARS=200 + " — see OneDrive..." trailer
+    assert len(captured["env"]["WJ_TOAST_BODY"]) < 300
+    assert captured["env"]["WJ_TOAST_BODY"].count("x") < 250
+

@@ -1,4 +1,4 @@
-"""Four-rung failure-notify ladder + heartbeat staleness check."""
+"""Five-rung failure-notify ladder + heartbeat staleness check."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -9,6 +9,7 @@ from work_journal.notify.onedrive_failure import (
     notify_onedrive_failure_md as _default_onedrive,
 )
 from work_journal.notify.teams import notify_teams as _default_teams
+from work_journal.notify.toast import notify_toast as _default_toast
 from work_journal.obs import get_logger
 
 log = get_logger(__name__)
@@ -23,25 +24,30 @@ def notify_failure(
     state: Any,
     *,
     teams_fn: Callable | None = None,
+    toast_fn: Callable | None = None,
     onedrive_fn: Callable | None = None,
     eventlog_fn: Callable | None = None,
     logger: Any = None,
 ) -> str | None:
-    """Cascade through 4 rungs. Returns name of first successful rung, or None if all failed.
+    """Cascade through 5 rungs. Returns name of first successful rung, or None if all failed.
 
     Rungs:
-      1. Teams Notes-to-Self (requires Graph token; may itself fail with AuthExpired)
-      2. OneDrive FAILURE-*.md (requires OneDrive reachable)
-      3. Windows Event Log via eventcreate.exe (requires no auth, no network)
-      4. Local rotating logfile (already configured by obs.setup_logging)
+      1. Teams Notes-to-Self (Graph Chat.ReadWrite — currently unavailable under az auth;
+         cascades to rung 2 via ChatScopeMissing/RungUnavailable)
+      2. Windows toast notification (PowerShell + Windows.UI.Notifications COM; zero deps)
+      3. OneDrive FAILURE-*.md (requires OneDrive reachable)
+      4. Windows Event Log via eventcreate.exe (requires no auth, no network)
+      5. Local rotating logfile (already configured by obs.setup_logging)
     """
     teams = teams_fn if teams_fn is not None else _default_teams
+    toast = toast_fn if toast_fn is not None else _default_toast
     onedrive = onedrive_fn if onedrive_fn is not None else _default_onedrive
     eventlog = eventlog_fn if eventlog_fn is not None else _default_eventlog
     lg = logger if logger is not None else log
 
     rungs: list[tuple[str, Callable[[], None]]] = [
         ("teams", lambda: teams(error, run_id, state)),
+        ("toast", lambda: toast(error, run_id)),
         ("onedrive_failure_md", lambda: onedrive(error, run_id)),
         ("event_log", lambda: eventlog(error, run_id)),
         (

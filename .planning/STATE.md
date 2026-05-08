@@ -44,6 +44,7 @@ Phases: [■ ▢ ▢ ▢ ▢]   20% complete
 | Date       | Slug                                       | Outcome                                                                |
 |------------|--------------------------------------------|------------------------------------------------------------------------|
 | 2026-05-08 | [auth-az-pivot](quick/260508-hcg-auth-az-pivot/SUMMARY.md) | MSAL/DPAPI/broker tier replaced with `az account get-access-token` shell-out — bootstrap + doctor pass against real corp tenant |
+| 2026-05-08 | [toast-notify-rung](quick/260508-kuj-toast-notify-rung/SUMMARY.md) | Added Windows toast as notify-ladder rung 2 (between dead Teams and OneDrive `FAILURE-*.md`); zero-dep PowerShell + `Windows.UI.Notifications` COM; smoke-confirmed on user's machine |
 
 
 ## Performance Metrics
