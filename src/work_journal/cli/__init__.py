@@ -69,6 +69,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows console (cmd.exe / PowerShell host) defaults to cp1252 on many setups, which
+    # mangles unicode in our doctor checkmarks ("✓") and log em-dashes. Reconfigure stdout
+    # and stderr to utf-8 so prints survive end-to-end. No-op on POSIX.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+        except (AttributeError, OSError):
+            # Older Python or non-text stream — leave it alone.
+            pass
+
     parser = build_parser()
     args = parser.parse_args(argv)
 

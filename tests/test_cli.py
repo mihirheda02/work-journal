@@ -72,22 +72,16 @@ def test_run_id_format():
 
 
 def test_bootstrap_command_dispatch(tmp_state_dir: Path, monkeypatch):
-    """CLI-01: `work-journal bootstrap` calls cmd_bootstrap which exercises auth + probes + chatId cache."""
-    monkeypatch.setenv("WORK_JOURNAL_TENANT_ID", "tenant-uuid")
-    monkeypatch.setenv("WORK_JOURNAL_CLIENT_ID", "client-uuid")
+    """CLI-01: `work-journal bootstrap` borrows tokens via az + probes Graph + ADO + caches chatId."""
     monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "myorg")
 
-    mock_pca = MagicMock()
+    tokens = {
+        "https://graph.microsoft.com": "graph-tok",
+        "499b84ac-1321-427f-aa17-267ca6975798": "ado-tok",
+    }
     monkeypatch.setattr(
-        "work_journal.cli.bootstrap.auth.build_pca", lambda *a, **kw: mock_pca
-    )
-    monkeypatch.setattr(
-        "work_journal.cli.bootstrap.auth.acquire_device_code",
-        lambda pca, scopes: {"access_token": "graph-tok"},
-    )
-    monkeypatch.setattr(
-        "work_journal.cli.bootstrap.auth.acquire_silent",
-        lambda pca, scopes: "ado-tok",
+        "work_journal.cli.bootstrap.auth.get_token",
+        lambda resource: tokens[resource],
     )
 
     def fake_get(url, headers=None, timeout=None):
@@ -116,19 +110,12 @@ def test_bootstrap_command_dispatch(tmp_state_dir: Path, monkeypatch):
 
 
 def test_bootstrap_auth_expired_returns_2(tmp_state_dir: Path, monkeypatch):
-    monkeypatch.setenv("WORK_JOURNAL_TENANT_ID", "t")
-    monkeypatch.setenv("WORK_JOURNAL_CLIENT_ID", "c")
     monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "o")
 
-    def boom(*a, **kw):
-        raise AuthExpired("device flow rejected")
+    def boom(resource):
+        raise AuthExpired("az login required")
 
-    monkeypatch.setattr(
-        "work_journal.cli.bootstrap.auth.build_pca", lambda *a, **kw: MagicMock()
-    )
-    monkeypatch.setattr(
-        "work_journal.cli.bootstrap.auth.acquire_device_code", boom
-    )
+    monkeypatch.setattr("work_journal.cli.bootstrap.auth.get_token", boom)
     # Stub _safe_notify so it doesn't try real network
     monkeypatch.setattr("work_journal.cli._safe_notify", lambda e, r: None)
 
@@ -143,14 +130,9 @@ def test_doctor_health_report_exit_codes(
     tmp_state_dir: Path, fake_onedrive: Path, monkeypatch, capsys
 ):
     """CLI-02: doctor returns 0 when all checks healthy."""
-    monkeypatch.setenv("WORK_JOURNAL_TENANT_ID", "t")
-    monkeypatch.setenv("WORK_JOURNAL_CLIENT_ID", "c")
     monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "o")
     monkeypatch.setattr(
-        "work_journal.cli.doctor.auth.build_pca", lambda *a, **kw: MagicMock()
-    )
-    monkeypatch.setattr(
-        "work_journal.cli.doctor.auth.acquire_silent", lambda pca, scopes: "tok"
+        "work_journal.cli.doctor.auth.get_token", lambda resource: "tok"
     )
     monkeypatch.setattr(
         "work_journal.cli.doctor.shutil.which",
@@ -169,15 +151,10 @@ def test_doctor_health_report_exit_codes(
 
 
 def test_doctor_failed_check_returns_1(tmp_state_dir: Path, monkeypatch, capsys):
-    monkeypatch.setenv("WORK_JOURNAL_TENANT_ID", "t")
-    monkeypatch.setenv("WORK_JOURNAL_CLIENT_ID", "c")
     monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "o")
     monkeypatch.delenv("OneDriveCommercial", raising=False)
     monkeypatch.setattr(
-        "work_journal.cli.doctor.auth.build_pca", lambda *a, **kw: MagicMock()
-    )
-    monkeypatch.setattr(
-        "work_journal.cli.doctor.auth.acquire_silent", lambda pca, scopes: "tok"
+        "work_journal.cli.doctor.auth.get_token", lambda resource: "tok"
     )
     monkeypatch.setattr(
         "work_journal.cli.doctor.shutil.which", lambda name: "/copilot"
@@ -193,14 +170,9 @@ def test_doctor_failed_check_returns_1(tmp_state_dir: Path, monkeypatch, capsys)
 def test_doctor_json_output(
     tmp_state_dir: Path, fake_onedrive: Path, monkeypatch, capsys
 ):
-    monkeypatch.setenv("WORK_JOURNAL_TENANT_ID", "t")
-    monkeypatch.setenv("WORK_JOURNAL_CLIENT_ID", "c")
     monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "o")
     monkeypatch.setattr(
-        "work_journal.cli.doctor.auth.build_pca", lambda *a, **kw: MagicMock()
-    )
-    monkeypatch.setattr(
-        "work_journal.cli.doctor.auth.acquire_silent", lambda pca, scopes: "tok"
+        "work_journal.cli.doctor.auth.get_token", lambda resource: "tok"
     )
     monkeypatch.setattr(
         "work_journal.cli.doctor.shutil.which", lambda name: "/copilot"
@@ -219,14 +191,9 @@ def test_doctor_d06_distinction_in_human_output(
     tmp_state_dir: Path, fake_onedrive: Path, monkeypatch, capsys
 ):
     """D-06: doctor output distinguishes operational logs (14d) from journal content (forever)."""
-    monkeypatch.setenv("WORK_JOURNAL_TENANT_ID", "t")
-    monkeypatch.setenv("WORK_JOURNAL_CLIENT_ID", "c")
     monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "o")
     monkeypatch.setattr(
-        "work_journal.cli.doctor.auth.build_pca", lambda *a, **kw: MagicMock()
-    )
-    monkeypatch.setattr(
-        "work_journal.cli.doctor.auth.acquire_silent", lambda pca, scopes: "tok"
+        "work_journal.cli.doctor.auth.get_token", lambda resource: "tok"
     )
     monkeypatch.setattr(
         "work_journal.cli.doctor.shutil.which", lambda name: "/c"

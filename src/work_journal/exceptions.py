@@ -10,11 +10,12 @@ class WorkJournalError(Exception):
 
 
 class AuthExpired(WorkJournalError):
-    """Cached refresh token failed silent refresh.
+    """Token acquisition via `az` CLI failed.
 
-    Remediation: run `work-journal bootstrap` interactively.
-    Triggered when MSAL `acquire_token_silent` returns None OR a dict
-    containing `error` (e.g., `invalid_grant` from Conditional Access revocation).
+    Remediation: run `az login` interactively (or install Azure CLI if missing).
+    Triggered when `az account get-access-token` exits non-zero, times out, or
+    returns a payload missing `accessToken` — typically because the user's
+    refresh token is gone or Conditional Access invalidated the session.
     """
 
 

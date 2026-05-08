@@ -1,23 +1,24 @@
-"""MSAL authentication: device-code bootstrap + silent refresh."""
+"""Authentication: `az` CLI shell-out for token acquisition.
 
-from work_journal.auth.msal_client import (
-    acquire_device_code,
-    acquire_silent,
-    build_pca,
+Microsoft corp Conditional Access blocks every direct-MSAL flow we tried
+(see .planning/phases/01-foundation/01-CONTEXT.md "Pivot — 2026-05-08").
+We borrow tokens from the user's `az login` session instead.
+"""
+
+from work_journal.auth.az_token import (
+    clear_cache,
+    get_token,
 )
 from work_journal.auth.scopes import (
-    ADO_RESOURCE_APP_ID,
-    ADO_SCOPES,
-    ALL_BOOTSTRAP_SCOPES,
-    GRAPH_SCOPES,
+    ADO_RESOURCE,
+    GRAPH_RESOURCE,
 )
+from work_journal.exceptions import AuthExpired
 
 __all__ = [
-    "ADO_RESOURCE_APP_ID",
-    "ADO_SCOPES",
-    "ALL_BOOTSTRAP_SCOPES",
-    "GRAPH_SCOPES",
-    "acquire_device_code",
-    "acquire_silent",
-    "build_pca",
+    "ADO_RESOURCE",
+    "AuthExpired",
+    "GRAPH_RESOURCE",
+    "clear_cache",
+    "get_token",
 ]

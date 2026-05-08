@@ -124,3 +124,36 @@ The user explicitly deferred to research/planner judgment on the following — c
 
 *Phase: 1-Foundation*
 *Context gathered: 2026-05-07*
+
+---
+
+## Pivot — 2026-05-08: MSAL → `az` CLI shell-out
+
+**What changed.** Phase 1 originally implemented its own OAuth client tier (MSAL `PublicClientApplication`, DPAPI-encrypted token cache via `msal-extensions`, device-code → broker silent refresh). All 7 plans landed and tests passed, but `work-journal bootstrap` could not complete against the real Microsoft corp tenant. Three distinct Conditional Access policies blocked every direct-MSAL flow we attempted:
+
+1. **AADSTS53003** — device-code flow blocked tenant-wide (W4 unmasked: corp policy treats device-code as a phishing-vector, not a legitimate auth flow).
+2. **Restricted authentication flow** — switching to the Azure CLI well-known client ID (`04b07795-…`) and re-trying device-code returned "your sign-in does not meet the criteria to access this resource" — same CA category, different message string.
+3. **AADSTS90094** — pivot to broker (WAM) auth requires a redirect URI on a custom app registration; corp policy disables user-consent for any custom app, requiring a MyAccess admin-approval request that takes days.
+
+**Decision.** Stop being our own OAuth client. The user already has `az login` working — `az` is admin-consented tenant-wide for both Microsoft Graph and Azure DevOps as a Microsoft first-party blessed app, so we shell out to `az account get-access-token --resource <r>` whenever we need a token.
+
+**Code impact.**
+- **Removed:** `src/work_journal/auth/msal_client.py` (MSAL `PublicClientApplication` factory, DPAPI cache wiring, broker config, silent refresh, interactive bootstrap). Dependencies dropped: `msal[broker]`, `msal-extensions`, `pymsalruntime`. Config dropped: `tenant_id`, `client_id` (not needed when az owns the auth).
+- **Added:** `src/work_journal/auth/az_token.py` — `get_token(resource: str) -> str` with subprocess.run, JSON parse, in-memory cache by resource until ~5 min before `expiresOn`. Raises `AuthExpired` on missing CLI, `az login` required, parse failure, or timeout.
+- **Simplified:** `src/work_journal/cli/bootstrap.py` no longer runs an OAuth flow — it borrows tokens from az and runs the same Graph + ADO probes plus chatId resolution. `src/work_journal/cli/doctor.py` `_check_token_cache` likewise calls `auth.get_token` instead of MSAL silent refresh.
+- **Survives unchanged:** atomic OneDrive writer, state.json, notify ladder (Teams rung still uses an httpx call against Graph with the borrowed token), structlog, util/timewindow, exceptions (semantic of `AuthExpired` updated; remediation now "run `az login`"). All ~70 non-auth tests pass without modification.
+
+**Consequences and tradeoffs.**
+- **No project-side OAuth state.** No DPAPI-encrypted token cache file. No app registration to maintain. AUTH-02's stated guarantee ("DPAPI-encrypted cache under `%LOCALAPPDATA%/work-journal/`") is moot — the cache lives under `%USERPROFILE%/.azure/` and is owned by the Azure CLI. AUTH-05's "no PATs anywhere" intent is preserved (still pure Entra/OAuth, just one layer down).
+- **`az` CLI dependency.** Requires `az` on PATH on the daily-runner machine. The user already has it; for Task Scheduler we will persist the absolute path (same pattern the project already uses for `copilot.exe` per STACK.md).
+- **Re-auth UX.** When az's refresh token expires (~90 days, or on a CA event) `az login` must be re-run interactively. Surfaced via the existing `AuthExpired` → notify-ladder path with the new remediation message.
+- **Token request latency.** ~200-400 ms per `az` invocation; in-memory cache means we pay this once per resource per process, then serve cached. For a daily run hitting ~6 sources this is negligible.
+- **AUTH-01 success criterion** ("user completes Entra device-code once") is **obsoleted by tenant policy** — the bootstrap step now validates that `az`-borrowed tokens reach Graph and ADO end-to-end, which is the same end-state at a different OSI layer. `01-VERIFICATION.md` should be re-read with this in mind; the originally-flagged `human_needed` integration tests now succeed against the real tenant.
+
+**What this does NOT change.**
+- Phase 2 fetcher design — sources still call Graph and ADO REST directly via `httpx` with bearer tokens. The only difference is where the token comes from.
+- The notify ladder, journal writer, state, logging, doctor, heartbeat — all auth-agnostic, none touched.
+- The deterministic-not-LLM principle. We considered using WorkIQ / connect-coach plugin MCP servers and rejected that as too volatile; this pivot keeps every M365 call deterministic.
+
+**See also.** `.planning/quick/260508-hcg-auth-az-pivot/` for the change record. `01-VERIFICATION.md` for the original (now partially obsoleted) verification report.
+

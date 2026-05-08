@@ -1,144 +1,176 @@
-"""AUTH-01..05 tests: MSAL device-code, silent refresh, DPAPI cache, AuthExpired paths.
+"""Auth tests: `az account get-access-token` shell-out, in-memory caching, AuthExpired paths.
 
-All tests mock msal.PublicClientApplication so no real network/auth happens.
-Real device-code flow is a manual smoke test (see 01-VALIDATION.md Manual-Only).
+All tests mock subprocess.run so no real `az` invocation happens.
+Real az flow is a manual smoke test (run `work-journal bootstrap` against the corp tenant).
 """
 from __future__ import annotations
 
-from pathlib import Path
+import json
+import subprocess
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from work_journal.auth.msal_client import (
-    acquire_device_code,
-    acquire_silent,
-    build_pca,
-    default_cache_path,
+from work_journal.auth.az_token import (
+    REFRESH_BEFORE_EXPIRY,
+    clear_cache,
+    get_token,
 )
-from work_journal.auth.scopes import ADO_SCOPES, GRAPH_SCOPES
-from work_journal.config import Config
+from work_journal.auth.scopes import ADO_RESOURCE, GRAPH_RESOURCE
 from work_journal.exceptions import AuthExpired
 
 
-@pytest.fixture
-def cfg() -> Config:
-    return Config(tenant_id="tenant-uuid", client_id="client-uuid", ado_org="myorg")
+@pytest.fixture(autouse=True)
+def _reset_cache():
+    """Each test starts with an empty in-memory token cache."""
+    clear_cache()
+    yield
+    clear_cache()
 
 
-@pytest.fixture
-def mock_pca() -> MagicMock:
-    return MagicMock()
+def _make_proc(stdout: str = "", stderr: str = "", rc: int = 0) -> MagicMock:
+    proc = MagicMock(spec=subprocess.CompletedProcess)
+    proc.stdout = stdout
+    proc.stderr = stderr
+    proc.returncode = rc
+    return proc
 
 
-# ---- AUTH-01: device-code initiation ----
-
-def test_device_code_initiation(mock_pca: MagicMock):
-    mock_pca.initiate_device_flow.return_value = {
-        "user_code": "ABC123", "message": "visit https://microsoft.com/devicelogin and enter ABC123",
-    }
-    mock_pca.acquire_token_by_device_flow.return_value = {"access_token": "tok", "refresh_token": "rt"}
-    result = acquire_device_code(mock_pca, GRAPH_SCOPES)
-    mock_pca.initiate_device_flow.assert_called_once_with(scopes=GRAPH_SCOPES)
-    assert result["access_token"] == "tok"
-
-
-def test_device_code_init_failure_raises(mock_pca: MagicMock):
-    mock_pca.initiate_device_flow.return_value = {"error_description": "tenant not found"}
-    with pytest.raises(RuntimeError, match="device flow init failed"):
-        acquire_device_code(mock_pca, GRAPH_SCOPES)
+def _payload(token: str = "tok-graph", expires_in_minutes: int = 60) -> str:
+    expires = datetime.now(timezone.utc) + timedelta(minutes=expires_in_minutes)
+    return json.dumps({
+        "accessToken": token,
+        "expiresOn": expires.isoformat(),
+        "subscription": "00000000-0000-0000-0000-000000000000",
+        "tenant": "00000000-0000-0000-0000-000000000001",
+        "tokenType": "Bearer",
+    })
 
 
-# ---- AUTH-02 / AUTH-03: silent refresh for both scope sets ----
+# ---- get_token happy path: shell-out, parse, return ----
 
-def test_silent_refresh_graph_scope(mock_pca: MagicMock):
-    mock_pca.get_accounts.return_value = [{"home_account_id": "x"}]
-    mock_pca.acquire_token_silent.return_value = {"access_token": "graph-tok"}
-    token = acquire_silent(mock_pca, GRAPH_SCOPES)
-    assert token == "graph-tok"
-    mock_pca.acquire_token_silent.assert_called_once_with(GRAPH_SCOPES, account={"home_account_id": "x"})
+def test_get_token_returns_access_token():
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run", return_value=_make_proc(_payload("graph-tok"))):
+        assert get_token(GRAPH_RESOURCE) == "graph-tok"
 
 
-def test_silent_refresh_ado_scope(mock_pca: MagicMock):
-    mock_pca.get_accounts.return_value = [{"home_account_id": "x"}]
-    mock_pca.acquire_token_silent.return_value = {"access_token": "ado-tok"}
-    token = acquire_silent(mock_pca, ADO_SCOPES)
-    assert token == "ado-tok"
-    # AUTH-05: ADO scope is the well-known Microsoft AppId / .default
-    called_scopes = mock_pca.acquire_token_silent.call_args.args[0]
-    assert called_scopes == ["499b84ac-1321-427f-aa17-267ca6975798/.default"]
+def test_get_token_invokes_az_with_resource():
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run", return_value=_make_proc(_payload())) as mock_run:
+        get_token(GRAPH_RESOURCE)
+        args = mock_run.call_args.args[0]
+        assert args[0] == "/usr/bin/az"
+        assert "account" in args and "get-access-token" in args
+        assert "--resource" in args
+        assert args[args.index("--resource") + 1] == GRAPH_RESOURCE
+        assert "--output" in args
+        assert args[args.index("--output") + 1] == "json"
 
 
-def test_acquire_token_silent_for_each_scope(mock_pca: MagicMock):
-    """AUTH-05: both scope sets acquirable from the same cached account."""
-    mock_pca.get_accounts.return_value = [{"home_account_id": "x"}]
-    mock_pca.acquire_token_silent.side_effect = [
-        {"access_token": "graph-tok"},
-        {"access_token": "ado-tok"},
-    ]
-    assert acquire_silent(mock_pca, GRAPH_SCOPES) == "graph-tok"
-    assert acquire_silent(mock_pca, ADO_SCOPES) == "ado-tok"
-    assert mock_pca.acquire_token_silent.call_count == 2
+# ---- in-memory cache: same resource within expiry returns cached value ----
+
+def test_get_token_cache_hit_avoids_second_subprocess():
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run", return_value=_make_proc(_payload("tok-1"))) as mock_run:
+        assert get_token(GRAPH_RESOURCE) == "tok-1"
+        assert get_token(GRAPH_RESOURCE) == "tok-1"
+        assert mock_run.call_count == 1
 
 
-# ---- AUTH-04: AuthExpired raised on BOTH failure paths ----
-
-def test_silent_no_account_raises(mock_pca: MagicMock):
-    mock_pca.get_accounts.return_value = []
-    with pytest.raises(AuthExpired, match="no cached account"):
-        acquire_silent(mock_pca, GRAPH_SCOPES)
-
-
-def test_silent_returns_none_raises(mock_pca: MagicMock):
-    mock_pca.get_accounts.return_value = [{"home_account_id": "x"}]
-    mock_pca.acquire_token_silent.return_value = None
-    with pytest.raises(AuthExpired, match="silent refresh returned None"):
-        acquire_silent(mock_pca, GRAPH_SCOPES)
+def test_get_token_cache_keyed_by_resource():
+    """Graph and ADO each get their own cache slot."""
+    payloads = iter([_payload("graph-tok"), _payload("ado-tok")])
+    def stub(*args, **kwargs):
+        return _make_proc(next(payloads))
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run", side_effect=stub) as mock_run:
+        assert get_token(GRAPH_RESOURCE) == "graph-tok"
+        assert get_token(ADO_RESOURCE) == "ado-tok"
+        assert mock_run.call_count == 2
 
 
-def test_silent_invalid_grant_raises(mock_pca: MagicMock):
-    """Conditional Access revocation path: dict with error, no access_token."""
-    mock_pca.get_accounts.return_value = [{"home_account_id": "x"}]
-    mock_pca.acquire_token_silent.return_value = {
-        "error": "invalid_grant",
-        "error_description": "AADSTS50173: refresh token revoked",
-    }
-    with pytest.raises(AuthExpired, match="silent refresh failed.*invalid_grant|AADSTS50173"):
-        acquire_silent(mock_pca, GRAPH_SCOPES)
+def test_get_token_refetches_when_near_expiry():
+    """A token within REFRESH_BEFORE_EXPIRY of expiry is treated as stale and re-fetched."""
+    payloads = iter([
+        _payload("stale-tok", expires_in_minutes=int(REFRESH_BEFORE_EXPIRY.total_seconds() / 60) - 1),
+        _payload("fresh-tok", expires_in_minutes=60),
+    ])
+    def stub(*args, **kwargs):
+        return _make_proc(next(payloads))
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run", side_effect=stub):
+        assert get_token(GRAPH_RESOURCE) == "stale-tok"
+        # Within the safety window — should NOT serve cached, should re-fetch
+        assert get_token(GRAPH_RESOURCE) == "fresh-tok"
 
 
-def test_msal_ui_required_triggers_authexpired(mock_pca: MagicMock):
-    """AUTH-04: dict with error key -> AuthExpired (so notify ladder fires)."""
-    mock_pca.get_accounts.return_value = [{"home_account_id": "x"}]
-    mock_pca.acquire_token_silent.return_value = {"error": "interaction_required"}
-    with pytest.raises(AuthExpired):
-        acquire_silent(mock_pca, GRAPH_SCOPES)
+# ---- AuthExpired: az missing, az login required, parse failures ----
+
+def test_get_token_raises_when_az_not_on_path():
+    with patch("work_journal.auth.az_token.shutil.which", return_value=None):
+        with pytest.raises(AuthExpired, match="Azure CLI"):
+            get_token(GRAPH_RESOURCE)
 
 
-# ---- AUTH-02: DPAPI cache wired correctly ----
-
-def test_dpapi_cache_roundtrip(tmp_state_dir: Path, cfg: Config, monkeypatch):
-    """build_pca calls build_encrypted_persistence with the cache path."""
-    captured = {}
-
-    def fake_persistence(location: str):
-        captured["location"] = location
-        return MagicMock()
-
-    monkeypatch.setattr("work_journal.auth.msal_client.build_encrypted_persistence", fake_persistence)
-    monkeypatch.setattr("work_journal.auth.msal_client.PersistedTokenCache", MagicMock())
-    with patch("msal.PublicClientApplication") as mock_pca_cls:
-        build_pca(cfg, cache_path=tmp_state_dir / "appdata" / "token_cache.bin")
-        assert captured["location"].endswith("token_cache.bin")
-        mock_pca_cls.assert_called_once()
-        kwargs = mock_pca_cls.call_args.kwargs
-        assert kwargs["client_id"] == "client-uuid"
-        assert kwargs["authority"] == "https://login.microsoftonline.com/tenant-uuid"
+def test_get_token_raises_when_az_login_required():
+    """az's stderr mentions 'az login' when refresh tokens are gone."""
+    err = "Please run 'az login' to setup account."
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run",
+               return_value=_make_proc(stderr=err, rc=1)):
+        with pytest.raises(AuthExpired, match="az login required"):
+            get_token(GRAPH_RESOURCE)
 
 
-def test_default_cache_path_uses_platformdirs(tmp_state_dir: Path):
-    """default_cache_path resolves under platformdirs.user_data_dir, NOT OneDrive."""
-    path = default_cache_path()
-    # tmp_state_dir fixture redirected user_data_dir to tmp_path/appdata
-    assert path.name == "token_cache.bin"
-    assert "appdata" in str(path).lower() or str(tmp_state_dir) in str(path)
+def test_get_token_raises_on_aadsts_error_in_stderr():
+    err = "AADSTS50158: External challenge could not be satisfied."
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run",
+               return_value=_make_proc(stderr=err, rc=1)):
+        with pytest.raises(AuthExpired, match="az login required"):
+            get_token(GRAPH_RESOURCE)
+
+
+def test_get_token_raises_on_other_nonzero_exit():
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run",
+               return_value=_make_proc(stderr="some weird az failure", rc=2)):
+        with pytest.raises(AuthExpired, match="exit=2"):
+            get_token(GRAPH_RESOURCE)
+
+
+def test_get_token_raises_on_invalid_json():
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run",
+               return_value=_make_proc(stdout="<html>error page</html>", rc=0)):
+        with pytest.raises(AuthExpired, match="non-JSON"):
+            get_token(GRAPH_RESOURCE)
+
+
+def test_get_token_raises_on_missing_payload_keys():
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run",
+               return_value=_make_proc(stdout=json.dumps({"foo": "bar"}), rc=0)):
+        with pytest.raises(AuthExpired, match="missing accessToken"):
+            get_token(GRAPH_RESOURCE)
+
+
+def test_get_token_raises_on_subprocess_timeout():
+    with patch("work_journal.auth.az_token.shutil.which", return_value="/usr/bin/az"), \
+         patch("work_journal.auth.az_token.subprocess.run",
+               side_effect=subprocess.TimeoutExpired(cmd="az", timeout=30.0)):
+        with pytest.raises(AuthExpired, match="timed out"):
+            get_token(GRAPH_RESOURCE)
+
+
+# ---- resource constants are the values we expect ----
+
+def test_graph_resource_constant():
+    assert GRAPH_RESOURCE == "https://graph.microsoft.com"
+
+
+def test_ado_resource_constant():
+    """The well-known Microsoft AppId for Azure DevOps."""
+    assert ADO_RESOURCE == "499b84ac-1321-427f-aa17-267ca6975798"

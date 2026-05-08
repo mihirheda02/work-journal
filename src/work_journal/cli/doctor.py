@@ -1,7 +1,7 @@
 """`work-journal doctor`: health report (CLI-02).
 
 Checks (in order, all run; report all results):
-  1. Token cache: can we silent-acquire Graph and ADO?
+  1. Token acquisition: can we borrow Graph and ADO tokens from `az`?
   2. OneDrive: does %OneDriveCommercial% resolve to an existing path?
   3. Copilot CLI: is `copilot` on PATH?
   4. State: does state.json load (or default cleanly)?
@@ -37,11 +37,10 @@ def _check(name: str, fn) -> dict[str, Any]:
 
 
 def _check_token_cache(cfg: Config) -> str:
-    pca = auth.build_pca(cfg)
-    # Both scope sets must silent-acquire
-    auth.acquire_silent(pca, auth.GRAPH_SCOPES)
-    auth.acquire_silent(pca, auth.ADO_SCOPES)
-    return "Graph + ADO scopes both silent-acquirable"
+    """Both Graph and ADO must be acquirable via `az`."""
+    auth.get_token(auth.GRAPH_RESOURCE)
+    auth.get_token(auth.ADO_RESOURCE)
+    return "Graph + ADO tokens both acquirable via `az`"
 
 
 def _check_onedrive() -> str:
@@ -92,8 +91,7 @@ def cmd_doctor(
     if test_notify:
         def _do_test_notify():
             s = state.load()
-            pca = auth.build_pca(cfg)
-            token = auth.acquire_silent(pca, auth.GRAPH_SCOPES)
+            token = auth.get_token(auth.GRAPH_RESOURCE)
             err = RuntimeError(
                 f"this is a TEST notification from `work-journal doctor` (run {run_id})"
             )

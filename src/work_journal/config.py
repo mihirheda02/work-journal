@@ -1,7 +1,7 @@
-"""Config loader: reads env vars (optionally seeded from .env) for tenant/client IDs.
+"""Config loader: reads env vars (optionally seeded from .env) for runtime configuration.
 
-Per RESEARCH Open Question #1: stdlib only, no python-dotenv dep.
-.env file is parsed with simple line-by-line stdlib code if present at CWD.
+Auth credentials are no longer in our config — `az login` owns them. We only
+need the user's Azure DevOps organization slug.
 """
 from __future__ import annotations
 
@@ -18,25 +18,17 @@ class ConfigError(WorkJournalError):
 
 @dataclass(frozen=True)
 class Config:
-    tenant_id: str
-    client_id: str
     ado_org: str
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "Config":
         env = env if env is not None else dict(os.environ)
-        missing = [k for k in ("WORK_JOURNAL_TENANT_ID", "WORK_JOURNAL_CLIENT_ID", "WORK_JOURNAL_ADO_ORG")
-                   if not env.get(k)]
-        if missing:
+        if not env.get("WORK_JOURNAL_ADO_ORG"):
             raise ConfigError(
-                f"Missing required env vars: {', '.join(missing)}. "
-                f"Copy .env.example to .env and fill in values, or set them in the environment."
+                "Missing required env var: WORK_JOURNAL_ADO_ORG. "
+                "Copy .env.example to .env and set it (e.g. WORK_JOURNAL_ADO_ORG=msazure)."
             )
-        return cls(
-            tenant_id=env["WORK_JOURNAL_TENANT_ID"],
-            client_id=env["WORK_JOURNAL_CLIENT_ID"],
-            ado_org=env["WORK_JOURNAL_ADO_ORG"],
-        )
+        return cls(ado_org=env["WORK_JOURNAL_ADO_ORG"])
 
 
 def load_dotenv_if_present(path: Path | None = None) -> dict[str, str]:

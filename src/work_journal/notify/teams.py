@@ -22,6 +22,17 @@ class RungUnavailable(Exception):
     """
 
 
+class ChatScopeMissing(RungUnavailable):
+    """The token returned by `az` (or whatever auth source) lacks Chat.ReadWrite.
+
+    Surfaces as 403 from POST /chats. Indicates the auth source is admin-only
+    (Azure CLI's pre-consented scopes don't include personal chat scopes); the
+    Teams notify rung is permanently unavailable until a different auth source
+    is bootstrapped. Bootstrap treats this as a non-fatal warning; the failure
+    ladder simply cascades to OneDrive FAILURE-*.md (rung 2).
+    """
+
+
 def resolve_notes_to_self_chat_id(
     *,
     acquire_token: Callable[[], str],
@@ -32,6 +43,9 @@ def resolve_notes_to_self_chat_id(
 
     Strategy (per RESEARCH Subsystem 4 recommendation): POST /chats with chatType=oneOnOne
     and members=[me] returns the existing self-chat (idempotent).
+
+    Raises ChatScopeMissing on 403 — caller decides whether to treat as fatal
+    (Phase 2 Teams source) or warning (Phase 1 bootstrap chatId pre-resolve).
 
     Caller is responsible for caching the result in state.notes_to_self_chat_id.
     """
@@ -53,6 +67,12 @@ def resolve_notes_to_self_chat_id(
         json=body,
         timeout=SEND_TIMEOUT_SEC,
     )
+    if r.status_code == 403:
+        raise ChatScopeMissing(
+            "POST /chats returned 403 — current token lacks Chat.ReadWrite. "
+            "az-borrowed Graph tokens don't include personal-chat scopes; "
+            "Teams notify rung will skip and OneDrive FAILURE-*.md will be primary."
+        )
     r.raise_for_status()
     data = r.json()
     chat_id = data.get("id")
@@ -66,7 +86,7 @@ def notify_teams(
     run_id: str,
     state: Any,  # work_journal.state.RunState — typed Any to avoid circular import
     *,
-    acquire_token: Callable[[], str],
+    acquire_token: Callable[[], str] | None = None,
     http_post: Callable[..., httpx.Response] | None = None,
     save_state: Callable[[Any], None] | None = None,
     resolve_chat_id: Callable[..., str] | None = None,
@@ -75,8 +95,15 @@ def notify_teams(
 
     If state.notes_to_self_chat_id is None, resolves it via resolve_chat_id and
     caches in state, then save_state(state) to persist the cache.
+
+    `acquire_token` defaults to `auth.get_token(GRAPH_RESOURCE)` — the failure-notify
+    ladder calls this rung positionally without supplying the callable, so the
+    default binds the live token-source automatically.
     """
     post = http_post if http_post is not None else httpx.post
+    if acquire_token is None:
+        from work_journal import auth
+        acquire_token = lambda: auth.get_token(auth.GRAPH_RESOURCE)
 
     if state.notes_to_self_chat_id is None:
         # W2 fast-path: AuthExpired with no cached chatId — skip immediately.
