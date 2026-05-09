@@ -109,6 +109,7 @@ Deferred — acknowledged but not in current roadmap.
 - **V2-REDACT-01**: User-defined codename / sensitive-keyword exclude list applied before LLM
 - **V2-MOBILE-01**: Phone-rendered markdown UX (Obsidian-on-OneDrive setup documentation)
 - **V2-CONNECT-01**: Connect-style impact framing helper that suggests level-context for entries
+- **V2-LOCALGIT-01**: Local-git source emits `coding_session`-equivalent ActivityItems from `git log --author=<me> --since=<window>` against a configured list of local repo roots — captures pre-PR / un-pushed work that the ADO source misses. (Source idea surfaced 2026-05-09 during Phase 2 smoke testing; defer until Phase 3 dry-runs reveal whether it's a real gap or PR-only is enough.)
 
 ## Out of Scope
 
