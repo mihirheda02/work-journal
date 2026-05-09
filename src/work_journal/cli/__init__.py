@@ -65,6 +65,32 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    # `fetch` is the per-source debug subcommand (ROADMAP Success Criterion 1).
+    # `choices=` enforces the v1 source set; M365 names (outlook/calendar/teams)
+    # are deferred to v2 per phases/02-sources/02-CONTEXT.md Pivot 2026-05-08
+    # and are rejected at parse time. `fetch` is headless-safe (NOT in
+    # INTERACTIVE_SUBCOMMANDS).
+    f = sub.add_parser(
+        "fetch", help="Run a single source for a given date (debug)"
+    )
+    f.add_argument(
+        "source",
+        choices=("ado", "claude", "copilot"),
+        help="v1 source name (M365 sources deferred to v2)",
+    )
+    f.add_argument(
+        "--date", help="YYYY-MM-DD -- fetch the local-tz calendar day"
+    )
+    f.add_argument(
+        "--start", help="ISO 8601 with tz; pair with --end"
+    )
+    f.add_argument(
+        "--end", help="ISO 8601 with tz; pair with --start"
+    )
+    f.add_argument(
+        "--json", action="store_true", help="Emit machine-parseable JSON"
+    )
+
     return p
 
 
@@ -109,6 +135,17 @@ def main(argv: list[str] | None = None) -> int:
             from work_journal.cli.heartbeat import cmd_heartbeat
 
             return cmd_heartbeat(run_id=run_id)
+        if args.cmd == "fetch":
+            from work_journal.cli.fetch import cmd_fetch
+
+            return cmd_fetch(
+                run_id=run_id,
+                source_name=args.source,
+                date_str=args.date,
+                start=args.start,
+                end=args.end,
+                as_json=args.json,
+            )
     except AuthExpired as e:
         log.error("cli.auth_expired", error=str(e))
         _safe_notify(e, run_id)
