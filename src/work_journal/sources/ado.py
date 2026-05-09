@@ -76,6 +76,10 @@ log = get_logger(__name__)
 
 API_VERSION = "7.1"
 WI_COMMENTS_API_VERSION = "7.1-preview.4"
+# connectionData is documented as preview-only on dev.azure.com Cloud — strict
+# tenants (e.g. msazure) reject api-version=7.1 with "must be supplied with
+# the -preview flag". Stable dev.azure.com tenants accept either form.
+CONNECTION_DATA_API_VERSION = "7.1-preview.1"
 PR_TOP = 50
 WI_BATCH = 200
 
@@ -152,7 +156,7 @@ class AdoSource:
             client,
             url,
             headers=self._headers(),
-            params={"api-version": API_VERSION},
+            params={"api-version": CONNECTION_DATA_API_VERSION},
         )
         body = resp.json()
         try:
