@@ -53,9 +53,9 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   5. A failing source (forced 5xx, file-locked, malformed JSONL) does not abort the harvest; other sources still produce items and the failure is recorded as `fetch_status="failed"` for that source
   6. The `sources/_http.py` module retains a documented Graph paginator stub for the future v2 phase to plug back in without redesigning the wrapper
 **Plans**: 8 plans
-- [ ] 02-00-PLAN.md — Wave 0 test scaffolding: tests/sources/, fixtures, pyyaml dep (BLOCKING)
-- [ ] 02-01-PLAN.md — sources/base.py: Source protocol + ActivityItem (4-kind enum) + FetchResult/FetchStats
-- [ ] 02-02-PLAN.md — sources/_http.py: tenacity retry, Retry-After, paginate_ado, paginate_graph stub
+- [x] 02-00-PLAN.md — Wave 0 test scaffolding: tests/sources/, fixtures, pyyaml dep (BLOCKING)
+- [x] 02-01-PLAN.md — sources/base.py: Source protocol + ActivityItem (4-kind enum) + FetchResult/FetchStats
+- [x] 02-02-PLAN.md — sources/_http.py: tenacity retry, Retry-After, paginate_ado, paginate_graph stub
 - [ ] 02-03-PLAN.md — sources/ado.py: PR-authored, PR-review (per-thread), work-items + drive-by drops
 - [ ] 02-04-PLAN.md — sources/_jsonl.py + sources/claude.py: defensive JSONL streaming + Claude Code coding_session
 - [ ] 02-05-PLAN.md — sources/copilot.py: Copilot CLI events.jsonl + workspace.yaml -> coding_session
