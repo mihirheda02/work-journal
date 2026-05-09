@@ -1,0 +1,4 @@
+{"type":"session.start","timestamp":"2026-05-08T10:00:00.000Z","data":{"session_id":"cop-sess-001"}}
+{"type":"user.message","timestamp":"2026-05-08T10:00:10.000Z","data":{"text":"implement feature Y"}}
+{"type":"tool.execution_start","timestamp":"2026-05-08T10:00:20.000Z","data":{"tool":"str_replace_editor","path":"C:\\Users\\test\\repos\\proj\\src\\bar.py"}}
+{"type":"shell_completed","timestamp":"2026-05-08T10:00:40.000Z","data":{"command":"git status","exit_code":0}}

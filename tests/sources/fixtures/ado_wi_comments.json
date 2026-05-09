@@ -1,0 +1,15 @@
+{
+  "totalCount": 1,
+  "count": 1,
+  "comments": [
+    {
+      "id": 9,
+      "workItemId": 5001,
+      "text": "Investigated the timeout — root cause is connection pool exhaustion on the staging database.",
+      "createdBy": {"id": "user-guid", "displayName": "Test User"},
+      "createdDate": "2026-05-08T09:00:00Z",
+      "modifiedDate": "2026-05-08T09:00:00Z",
+      "version": 1
+    }
+  ]
+}

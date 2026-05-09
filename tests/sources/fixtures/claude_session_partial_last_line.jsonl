@@ -1,0 +1,4 @@
+{"type":"user","timestamp":"2026-05-08T10:00:00.000Z","cwd":"C:\\Users\\test\\repos\\proj","sessionId":"sess-001","isSidechain":false,"message":{"role":"user","content":"implement feature X"}}
+{"type":"assistant","timestamp":"2026-05-08T10:00:30.000Z","cwd":"C:\\Users\\test\\repos\\proj","sessionId":"sess-001","isSidechain":false,"message":{"role":"assistant","content":[{"type":"tool_use","id":"tu1","name":"Edit","input":{"file_path":"C:\\Users\\test\\repos\\proj\\src\\foo.py","old_string":"a","new_string":"b"}}]}}
+{"type":"assistant","timestamp":"2026-05-08T10:01:00.000Z","cwd":"C:\\Users\\test\\repos\\proj","sessionId":"sess-001","isSidechain":false,"message":{"role":"assistant","content":[{"type":"tool_use","id":"tu2","name":"Bash","input":{"command":"git status"}}]}}
+{"type":"user","timestamp":"2026-05-08T10:02:00.000Z","cwd":"C:\Users\test\repos\proj","message":{"role":"user","content":"truncated mid-strin
