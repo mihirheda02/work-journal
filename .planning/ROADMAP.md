@@ -60,7 +60,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - [x] 02-04-PLAN.md — sources/_jsonl.py + sources/claude.py: defensive JSONL streaming + Claude Code coding_session
 - [x] 02-05-PLAN.md — sources/copilot.py: Copilot CLI events.jsonl + workspace.yaml -> coding_session
 - [x] 02-06-PLAN.md — cli/fetch.py + sources/registry.py + doctor.py narrowing (drop Graph check)
-- [ ] 02-07-PLAN.md — sources/harvest.py: sequential failure-isolation boundary for orchestrator
+- [x] 02-07-PLAN.md — sources/harvest.py: sequential failure-isolation boundary for orchestrator
 
 ### Phase 3: Filter + Summarize
 **Goal**: Calibrate the outcomes-first inclusion bar against real data. The Layer-1 deterministic pre-filter drops acknowledgments, auto-templates, declined meetings, drive-by approvals, and abandoned sessions before any LLM call. The Layer-2 Copilot CLI subprocess is hardened (UTF-8, `NO_COLOR`, `DEVNULL` stdin, timeout, ANSI strip), the prompt forbids vague-collaboration verbs and requires per-bullet citations, and a post-validation pass drops bullets without citations. A `dry-run --date` command produces a previewable summary without writing.
