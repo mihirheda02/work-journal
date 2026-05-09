@@ -11,7 +11,8 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 
 ## Phases
 
-- [x] **Phase 1: Foundation** — Trust primitives: auth, atomic journal write, state, failure-notify ladder, project skeleton, bootstrap/doctor CLI (completed 2026-05-08)
+- [x] **Phase 1: Foundation** — Trust primitives: auth, atomic journal write, state, failure-notify ladder, project skeleton, bootstrap/doctor CLI
+ (completed 2026-05-08)
 - [ ] **Phase 2: Sources** — Three v1 fetchers (ADO, Claude Code, Copilot CLI) yielding canonical ActivityItems. M365 sources (Teams, Outlook, Calendar) deferred to v2 — corp Graph-data auth blocked by admin-consent (see `phases/02-sources/02-CONTEXT.md` Pivot 2026-05-08).
 - [ ] **Phase 3: Filter + Summarize** — Outcomes-first inclusion bar (deterministic pre-filter + LLM prompt contract + post-validation) and dry-run preview
 - [ ] **Phase 4: Orchestration + Catch-up** — Compose the daily pipeline with per-day windows, 7-day cap, idempotent re-runs, partial-progress watermarks
@@ -51,7 +52,15 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   4. The Copilot CLI session reader produces equivalent `ActivityItem(kind=coding_session)` payloads from `~/.copilot/session-state/<uuid>/events.jsonl` + `workspace.yaml`, applying the same per-session rollup as Claude Code
   5. A failing source (forced 5xx, file-locked, malformed JSONL) does not abort the harvest; other sources still produce items and the failure is recorded as `fetch_status="failed"` for that source
   6. The `sources/_http.py` module retains a documented Graph paginator stub for the future v2 phase to plug back in without redesigning the wrapper
-**Plans**: TBD
+**Plans**: 8 plans
+- [ ] 02-00-PLAN.md — Wave 0 test scaffolding: tests/sources/, fixtures, pyyaml dep (BLOCKING)
+- [ ] 02-01-PLAN.md — sources/base.py: Source protocol + ActivityItem (4-kind enum) + FetchResult/FetchStats
+- [ ] 02-02-PLAN.md — sources/_http.py: tenacity retry, Retry-After, paginate_ado, paginate_graph stub
+- [ ] 02-03-PLAN.md — sources/ado.py: PR-authored, PR-review (per-thread), work-items + drive-by drops
+- [ ] 02-04-PLAN.md — sources/_jsonl.py + sources/claude.py: defensive JSONL streaming + Claude Code coding_session
+- [ ] 02-05-PLAN.md — sources/copilot.py: Copilot CLI events.jsonl + workspace.yaml -> coding_session
+- [ ] 02-06-PLAN.md — cli/fetch.py + sources/registry.py + doctor.py narrowing (drop Graph check)
+- [ ] 02-07-PLAN.md — sources/harvest.py: sequential failure-isolation boundary for orchestrator
 
 ### Phase 3: Filter + Summarize
 **Goal**: Calibrate the outcomes-first inclusion bar against real data. The Layer-1 deterministic pre-filter drops acknowledgments, auto-templates, declined meetings, drive-by approvals, and abandoned sessions before any LLM call. The Layer-2 Copilot CLI subprocess is hardened (UTF-8, `NO_COLOR`, `DEVNULL` stdin, timeout, ANSI strip), the prompt forbids vague-collaboration verbs and requires per-bullet citations, and a post-validation pass drops bullets without citations. A `dry-run --date` command produces a previewable summary without writing.
@@ -92,7 +101,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation | 7/7 | Complete    | 2026-05-08 |
-| 2. Sources | 0/? | Not started | - |
+| 2. Sources | 0/8 | Not started | - |
 | 3. Filter + Summarize | 0/? | Not started | - |
 | 4. Orchestration + Catch-up | 0/? | Not started | - |
 | 5. Deployment + Polish | 0/? | Not started | - |
