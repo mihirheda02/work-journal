@@ -1,0 +1,15 @@
+{
+  "count": 1,
+  "value": [
+    {
+      "pullRequestId": 201,
+      "title": "feat: page1",
+      "createdBy": {"id": "user-guid"},
+      "creationDate": "2026-05-08T10:00:00Z",
+      "status": "active",
+      "url": "https://dev.azure.com/org/_apis/git/repositories/repo/pullRequests/201",
+      "_links": {"web": {"href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/201"}},
+      "repository": {"id": "repo-guid", "name": "repo"}
+    }
+  ]
+}
