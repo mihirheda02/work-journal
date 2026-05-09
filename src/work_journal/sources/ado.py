@@ -234,12 +234,22 @@ class AdoSource:
         url = f"{self._base_url()}/_apis/git/pullrequests"
         seen: set[int] = set()
         items: list[ActivityItem] = []
+        # ADO API quirk: queryTimeRangeType=closed is invalid when status includes
+        # Active (active PRs have no closedDate). Explicit status per mode:
+        #   created/updated → all (we want every PR in window regardless of status)
+        #   closed          → completed (abandoned is intentionally excluded — noisy)
+        mode_status = {
+            "created": "all",
+            "updated": "all",
+            "closed": "completed",
+        }
         for mode in ("created", "updated", "closed"):
             params = {
                 "searchCriteria.creatorId": uid,
                 "searchCriteria.minTime": _iso_z(start),
                 "searchCriteria.maxTime": _iso_z(end),
                 "searchCriteria.queryTimeRangeType": mode,
+                "searchCriteria.status": mode_status[mode],
                 "$top": PR_TOP,
                 "api-version": API_VERSION,
             }
@@ -292,6 +302,7 @@ class AdoSource:
             "searchCriteria.minTime": _iso_z(start),
             "searchCriteria.maxTime": _iso_z(end),
             "searchCriteria.queryTimeRangeType": "updated",
+            "searchCriteria.status": "all",
             "$top": PR_TOP,
             "api-version": API_VERSION,
         }
