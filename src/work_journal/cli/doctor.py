@@ -37,10 +37,15 @@ def _check(name: str, fn) -> dict[str, Any]:
 
 
 def _check_token_cache(cfg: Config) -> str:
-    """Both Graph and ADO must be acquirable via `az`."""
-    auth.get_token(auth.GRAPH_RESOURCE)
+    """Per CONTEXT.md Pivot 2026-05-08: v1 acquires only ADO tokens.
+
+    Graph-data auth (mg/m365 source family) is deferred to v2 because the
+    corp tenant requires admin-consent on Graph delegated scopes that
+    `az` can't grant. The Notes-to-Self failure-notification path still
+    uses Graph (different ladder), but it degrades gracefully.
+    """
     auth.get_token(auth.ADO_RESOURCE)
-    return "Graph + ADO tokens both acquirable via `az`"
+    return "ADO token acquirable via `az` (Graph-data auth deferred to v2)"
 
 
 def _check_onedrive() -> str:
