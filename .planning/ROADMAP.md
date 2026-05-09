@@ -13,7 +13,8 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 
 - [x] **Phase 1: Foundation** — Trust primitives: auth, atomic journal write, state, failure-notify ladder, project skeleton, bootstrap/doctor CLI
  (completed 2026-05-08)
-- [ ] **Phase 2: Sources** — Three v1 fetchers (ADO, Claude Code, Copilot CLI) yielding canonical ActivityItems. M365 sources (Teams, Outlook, Calendar) deferred to v2 — corp Graph-data auth blocked by admin-consent (see `phases/02-sources/02-CONTEXT.md` Pivot 2026-05-08).
+- [x] **Phase 2: Sources** — Three v1 fetchers (ADO, Claude Code, Copilot CLI) yielding canonical ActivityItems. M365 sources (Teams, Outlook, Calendar) deferred to v2 — corp Graph-data auth blocked by admin-consent (see `phases/02-sources/02-CONTEXT.md` Pivot 2026-05-08).
+ (completed 2026-05-09)
 - [ ] **Phase 3: Filter + Summarize** — Outcomes-first inclusion bar (deterministic pre-filter + LLM prompt contract + post-validation) and dry-run preview
 - [ ] **Phase 4: Orchestration + Catch-up** — Compose the daily pipeline with per-day windows, 7-day cap, idempotent re-runs, partial-progress watermarks
 - [ ] **Phase 5: Deployment + Polish** — Windows Task Scheduler registration (daily + weekly heartbeat), install/uninstall docs, journal viewer
