@@ -59,7 +59,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - [x] 02-03-PLAN.md — sources/ado.py: PR-authored, PR-review (per-thread), work-items + drive-by drops
 - [x] 02-04-PLAN.md — sources/_jsonl.py + sources/claude.py: defensive JSONL streaming + Claude Code coding_session
 - [x] 02-05-PLAN.md — sources/copilot.py: Copilot CLI events.jsonl + workspace.yaml -> coding_session
-- [ ] 02-06-PLAN.md — cli/fetch.py + sources/registry.py + doctor.py narrowing (drop Graph check)
+- [x] 02-06-PLAN.md — cli/fetch.py + sources/registry.py + doctor.py narrowing (drop Graph check)
 - [ ] 02-07-PLAN.md — sources/harvest.py: sequential failure-isolation boundary for orchestrator
 
 ### Phase 3: Filter + Summarize
