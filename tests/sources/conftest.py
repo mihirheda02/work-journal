@@ -62,3 +62,24 @@ def load_fixture():
         return p.read_text(encoding="utf-8")
 
     return _load
+
+
+@pytest.fixture(autouse=True)
+def _fast_retries(monkeypatch):
+    """Neutralize sleeps and randomized backoff so retry tests run instantly.
+
+    Tenacity captures the wait callable at decoration time, so patching the
+    module-level `_wait_strategy` name has no effect on the already-decorated
+    `get_with_retry`. Instead we:
+      1. Force `random.uniform` (used inside `_wait_strategy`) to 0.
+      2. Force `time.sleep` (tenacity's default sleep) to a no-op.
+    """
+    import time
+
+    try:
+        monkeypatch.setattr(
+            "work_journal.sources._http.random.uniform", lambda a, b: 0.0
+        )
+    except (AttributeError, ImportError):
+        pass
+    monkeypatch.setattr(time, "sleep", lambda *_a, **_kw: None)

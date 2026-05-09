@@ -2,14 +2,14 @@
   "count": 1,
   "value": [
     {
-      "pullRequestId": 302,
-      "title": "feat: page2 PR",
-      "createdBy": {"id": "user-guid", "displayName": "Test User"},
-      "creationDate": "2026-05-08T07:30:00Z",
-      "status": "active",
-      "url": "https://dev.azure.com/org/_apis/git/repositories/repo-guid/pullRequests/302",
-      "_links": {"web": {"href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/302"}},
-      "repository": {"id": "repo-guid", "name": "repo", "project": {"id": "proj-guid", "name": "proj"}}
+      "pullRequestId": 202,
+      "title": "feat: page2",
+      "createdBy": {"id": "user-guid"},
+      "creationDate": "2026-05-08T11:00:00Z",
+      "status": "completed",
+      "url": "https://dev.azure.com/org/_apis/git/repositories/repo/pullRequests/202",
+      "_links": {"web": {"href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/202"}},
+      "repository": {"id": "repo-guid", "name": "repo"}
     }
   ]
 }
