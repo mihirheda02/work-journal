@@ -1,0 +1,27 @@
+{
+  "count": 2,
+  "value": [
+    {
+      "pullRequestId": 201,
+      "title": "feat: drive-by approval candidate",
+      "createdBy": {"id": "other-author-guid", "displayName": "Other Author"},
+      "creationDate": "2026-05-08T08:00:00Z",
+      "status": "active",
+      "url": "https://dev.azure.com/org/_apis/git/repositories/repo-guid/pullRequests/201",
+      "_links": {"web": {"href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/201"}},
+      "repository": {"id": "repo-guid", "name": "repo", "project": {"id": "proj-guid", "name": "proj"}},
+      "reviewers": [{"id": "user-guid", "displayName": "Test User", "vote": 0, "isRequired": false}]
+    },
+    {
+      "pullRequestId": 202,
+      "title": "feat: substantive review",
+      "createdBy": {"id": "other-author-guid", "displayName": "Other Author"},
+      "creationDate": "2026-05-08T09:00:00Z",
+      "status": "active",
+      "url": "https://dev.azure.com/org/_apis/git/repositories/repo-guid/pullRequests/202",
+      "_links": {"web": {"href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/202"}},
+      "repository": {"id": "repo-guid", "name": "repo", "project": {"id": "proj-guid", "name": "proj"}},
+      "reviewers": [{"id": "user-guid", "displayName": "Test User", "vote": 10, "isRequired": true}]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+id: cop-sess-001
+cwd: C:\Users\test\repos\proj
+git_root: C:\Users\test\repos\proj
+repository: org/repo
+host_type: ado
+branch: master
+summary_count: 0
+created_at: 2026-05-08T09:00:00Z
+updated_at: 2026-05-08T11:00:00Z

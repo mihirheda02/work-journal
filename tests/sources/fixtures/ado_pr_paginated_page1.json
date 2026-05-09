@@ -1,0 +1,15 @@
+{
+  "count": 1,
+  "value": [
+    {
+      "pullRequestId": 301,
+      "title": "feat: page1 PR",
+      "createdBy": {"id": "user-guid", "displayName": "Test User"},
+      "creationDate": "2026-05-08T07:00:00Z",
+      "status": "active",
+      "url": "https://dev.azure.com/org/_apis/git/repositories/repo-guid/pullRequests/301",
+      "_links": {"web": {"href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/301"}},
+      "repository": {"id": "repo-guid", "name": "repo", "project": {"id": "proj-guid", "name": "proj"}}
+    }
+  ]
+}

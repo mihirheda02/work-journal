@@ -1,0 +1,26 @@
+{
+  "count": 2,
+  "value": [
+    {
+      "pullRequestId": 101,
+      "title": "feat: foo",
+      "createdBy": {"id": "user-guid", "displayName": "Test User"},
+      "creationDate": "2026-05-08T10:00:00Z",
+      "status": "active",
+      "url": "https://dev.azure.com/org/_apis/git/repositories/repo-guid/pullRequests/101",
+      "_links": {"web": {"href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/101"}},
+      "repository": {"id": "repo-guid", "name": "repo", "project": {"id": "proj-guid", "name": "proj"}}
+    },
+    {
+      "pullRequestId": 102,
+      "title": "fix: bar",
+      "createdBy": {"id": "user-guid", "displayName": "Test User"},
+      "creationDate": "2026-05-08T11:00:00Z",
+      "closedDate": "2026-05-08T15:00:00Z",
+      "status": "completed",
+      "url": "https://dev.azure.com/org/_apis/git/repositories/repo-guid/pullRequests/102",
+      "_links": {"web": {"href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/102"}},
+      "repository": {"id": "repo-guid", "name": "repo", "project": {"id": "proj-guid", "name": "proj"}}
+    }
+  ]
+}

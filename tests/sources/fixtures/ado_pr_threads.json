@@ -1,0 +1,32 @@
+{
+  "value": [
+    {
+      "id": 1,
+      "status": "active",
+      "isDeleted": false,
+      "comments": [
+        {
+          "id": 1,
+          "author": {"id": "user-guid", "displayName": "Test User"},
+          "content": "Could you double-check the null handling here? See https://example.com/spec for context.",
+          "publishedDate": "2026-05-08T10:30:00Z",
+          "commentType": "text"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "status": "fixed",
+      "isDeleted": false,
+      "comments": [
+        {
+          "id": 2,
+          "author": {"id": "user-guid", "displayName": "Test User"},
+          "content": "lgtm",
+          "publishedDate": "2026-05-08T10:35:00Z",
+          "commentType": "text"
+        }
+      ]
+    }
+  ]
+}
