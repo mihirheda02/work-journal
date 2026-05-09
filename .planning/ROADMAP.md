@@ -12,7 +12,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 ## Phases
 
 - [x] **Phase 1: Foundation** — Trust primitives: auth, atomic journal write, state, failure-notify ladder, project skeleton, bootstrap/doctor CLI (completed 2026-05-08)
-- [ ] **Phase 2: Sources** — Six fetchers (Teams, Outlook, Calendar, ADO, Claude Code, Copilot CLI) yielding canonical ActivityItems
+- [ ] **Phase 2: Sources** — Three v1 fetchers (ADO, Claude Code, Copilot CLI) yielding canonical ActivityItems. M365 sources (Teams, Outlook, Calendar) deferred to v2 — corp Graph-data auth blocked by admin-consent (see `phases/02-sources/02-CONTEXT.md` Pivot 2026-05-08).
 - [ ] **Phase 3: Filter + Summarize** — Outcomes-first inclusion bar (deterministic pre-filter + LLM prompt contract + post-validation) and dry-run preview
 - [ ] **Phase 4: Orchestration + Catch-up** — Compose the daily pipeline with per-day windows, 7-day cap, idempotent re-runs, partial-progress watermarks
 - [ ] **Phase 5: Deployment + Polish** — Windows Task Scheduler registration (daily + weekly heartbeat), install/uninstall docs, journal viewer
@@ -39,16 +39,18 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - [x] 01-07-PLAN.md — structlog dual-sink (JSON file + key=value stdout) with TimedRotatingFileHandler 14-day rotation + token redaction processor (OBS-01,02; T-1-02 mitigation)
 
 ### Phase 2: Sources
-**Goal**: Each of the six sources implements the uniform `Source` protocol and yields canonical `ActivityItem` instances for any given time window. M365 sources honor Graph throttling and pagination; ADO honors continuation tokens and the correct Entra resource scope; local session readers tolerate BOM, partial last lines, locked files, and schema drift, and apply the deterministic pre-filter inline (95% size reduction before items leave the source).
+**Goal**: Each of the **three v1 sources** (Azure DevOps, Claude Code, Copilot CLI) implements the uniform `Source` protocol and yields canonical `ActivityItem` instances for any given time window. ADO honors continuation tokens and the correct Entra resource scope; local session readers tolerate BOM, partial last lines, locked files, and schema drift, and apply the deterministic pre-filter inline.
 **Depends on**: Phase 1
-**Open question (lock during discuss-phase)**: Phase 1's `az` shell-out covers ADO but az's pre-consented Graph token has admin/identity scopes only — NOT `Chat.Read`, `Mail.Read`, `Calendars.Read`. Phase 2 must select a Graph-data auth source: standalone MS365 MCP server (decoupled from connect-coach), Microsoft Graph PowerShell SDK, m365 CLI, MyAccess admin-consent on a custom app, or local M365 client integrations (Outlook COM, Teams cache reads). See `phases/01-foundation/01-CONTEXT.md` Pivot section.
-**Requirements**: M365-01, M365-02, M365-03, M365-04, M365-05, M365-06, ADO-01, ADO-02, ADO-03, ADO-04, SESS-01, SESS-02, SESS-03, SESS-04, SESS-05
-**Success Criteria** (what must be TRUE):
-  1. User can invoke each source independently (debug `fetch <source>` path) for a known-busy day and see real ActivityItems for Teams messages/mentions, sent and substantively-replied Outlook emails, attended calendar events, ADO PRs authored/reviewed and work items, and local Claude Code + Copilot CLI sessions
-  2. A multi-page Graph response (forced via small `$top`) is fully consumed via `@odata.nextLink`; a 429 with `Retry-After` is honored with exponential backoff and the run continues
-  3. ADO REST calls authenticate using the `499b84ac-1321-427f-aa17-267ca6975798/.default` Entra scope (no PATs anywhere), and a multi-page work-item or PR query loops through `x-ms-continuationtoken` until exhausted
-  4. The session reader successfully parses an active (mid-write) Claude Code JSONL with a partial last line and a UTF-8 BOM, and the resulting `ActivityItem` payload contains only user prompts, files modified, commands run, project path, and timestamp range — never raw assistant outputs or tool results
+**Pivot — 2026-05-08 (open question RESOLVED with hard-fail outcome)**: The original open question selected a Graph-data auth source. Mihir ran the `Connect-MgGraph` spike interactively; both mgc and m365 CLI Graph paths were blocked by Microsoft corp tenant admin-consent policies. Per `phases/02-sources/02-CONTEXT.md` Pivot section, **M365 sources (Outlook, Calendar, Teams) and Graph-data auth (mg_token.py) are deferred to v2.** Phase 2 ships with ADO + Sessions only. M365-01..06 stay in REQUIREMENTS.md tagged as v2-deferred so a future phase can resurface them by ID. See `phases/02-sources/02-RESEARCH.md` Spike Outcomes for the full decision trail.
+**Requirements (v1 in-scope)**: ADO-01, ADO-02, ADO-03, ADO-04, SESS-01, SESS-02, SESS-03, SESS-04, SESS-05
+**Requirements (deferred to v2)**: M365-01, M365-02, M365-03, M365-04, M365-05, M365-06
+**Success Criteria** (what must be TRUE — narrowed to v1 scope):
+  1. User can invoke each v1 source independently (debug `fetch <source>` path with `<source>` accepting `ado | claude | copilot`) for a known-busy day and see real ActivityItems for ADO PRs authored/reviewed and work items, and local Claude Code + Copilot CLI sessions
+  2. ADO REST calls authenticate using the `499b84ac-1321-427f-aa17-267ca6975798/.default` Entra scope (no PATs anywhere), and a multi-page work-item or PR query loops through `x-ms-continuationtoken` until exhausted; a 429 with `Retry-After` is honored with exponential backoff and the run continues
+  3. The session reader successfully parses an active (mid-write) Claude Code JSONL with a partial last line and a UTF-8 BOM, and the resulting `ActivityItem` payload contains only user prompts, files modified, commands run, project path, and timestamp range — never raw assistant outputs or tool results
+  4. The Copilot CLI session reader produces equivalent `ActivityItem(kind=coding_session)` payloads from `~/.copilot/session-state/<uuid>/events.jsonl` + `workspace.yaml`, applying the same per-session rollup as Claude Code
   5. A failing source (forced 5xx, file-locked, malformed JSONL) does not abort the harvest; other sources still produce items and the failure is recorded as `fetch_status="failed"` for that source
+  6. The `sources/_http.py` module retains a documented Graph paginator stub for the future v2 phase to plug back in without redesigning the wrapper
 **Plans**: TBD
 
 ### Phase 3: Filter + Summarize

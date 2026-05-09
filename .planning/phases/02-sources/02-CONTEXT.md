@@ -1,16 +1,78 @@
 # Phase 2: Sources - Context
 
 **Gathered:** 2026-05-08
-**Status:** Ready for planning
+**Status:** Ready for planning (post-pivot, narrowed scope — see Pivot section below)
+
+<pivot>
+## Pivot — 2026-05-08 — M365 sources deferred to v2
+
+**Trigger:** Mihir ran the D-02 `Connect-MgGraph` spike interactively. Both Graph-data auth paths blocked by Microsoft corp tenant admin-consent gate. Mirrors Phase 1's `az` pivot (same root cause: corp CA + admin-consent policies on Graph user-data scopes).
+
+| Path attempted | Outcome |
+|----------------|---------|
+| `Connect-MgGraph` (broker/WAM) | MSAL/Broker assembly version mismatch (`Method not found: WithBroker(...)`). Broker is the only path that carries device-compliance claims. |
+| `Connect-MgGraph -UseDeviceCode` | CA block: "device must be managed by Microsoft." Device-code flow doesn't attest device compliance. |
+| m365 CLI with PnP multi-tenant app `31359c7f-...` | AADSTS700016: app's service principal not present in Microsoft corp tenant. |
+| Register own Entra app | Same MyAccess admin-consent gate that Phase 1 already rejected. Not attempted. |
+
+Per the original `<deferred>` line "Both mg AND m365 fail with admin-consent blocks → HARD FAIL — defer M365 sources to v2," the chosen branch is hard-fail. Phase 2 ships with **ADO + Sessions only**. M365 may be revisited in a future phase via MyAccess admin-consent ticket once journal value is proven.
+
+### What this Pivot supersedes
+
+- **D-01 (mg_token.py module + Graph-data auth source)** — SUPERSEDED. `mg_token.py` not implemented in v1. `az_token.py` remains the sole auth surface.
+- **D-02 (mg auth spike as plan precondition)** — SUPERSEDED. Spike is done; outcome is hard-fail (recorded in 02-RESEARCH.md → Spike Outcomes).
+- **D-03 (Graph scope set including Chat.ReadWrite)** — SUPERSEDED. No Graph token. Notes-to-Self Teams notify rung 1 stays `[SKIP]` permanently for v1 (existing `ChatScopeMissing` graceful-skip already in place).
+- **D-04 (Dual-source auth)** — SUPERSEDED. Single-source auth in v1: `az` for ADO only.
+- **D-05 (mg cache + refresh)** — SUPERSEDED. No mg cache.
+- **D-10 (Outlook source drops)** — DEFERRED to v2 phase (no Outlook source in v1).
+- **D-11 (Calendar source drops)** — DEFERRED to v2 phase.
+- **D-18 (Email reply payload)** — DEFERRED to v2 phase.
+
+### What this Pivot preserves
+
+- **D-06, D-07, D-08** (Source protocol, ActivityItem dataclass, window contract) — unchanged. Still the contract for the three v1 sources.
+- **D-09, D-12, D-13** (source-local drops; ADO drops; Sessions drops) — unchanged.
+- **D-14, D-15** (Session granularity; Claude Code + Copilot CLI as one source family) — unchanged. Spike outcome confirmed Copilot CLI schema is rich enough to include in v1; do NOT defer Copilot CLI.
+- **D-16, D-17, D-19** (Phase 3 owns substantive threshold; PR review payload; recommended thresholds) — unchanged. PR review payload (D-17) carries through verbatim.
+- **D-20, D-21** (Shared HTTP wrapper; sequential per-source) — unchanged in design; only the ADO half of `_http.py` is wired up in v1, the Graph paginator is documented as a stub for the future v2 phase.
+
+### Narrowed Phase 2 scope
+
+- **Sources implemented:** `sources/ado.py`, `sources/claude.py`, `sources/copilot.py`, `sources/base.py` (Source protocol + ActivityItem dataclass), `sources/_http.py` (ADO-only wrapper for v1).
+- **Sources NOT implemented:** `sources/outlook.py`, `sources/calendar.py`, `sources/teams.py`, `auth/mg_token.py`, `auth/m365_token.py`. None of these files land in v1.
+- **`ActivityItem.kind` enum trimmed:** `pr_authored`, `pr_review`, `work_item`, `coding_session` (4 kinds — was 8). Email/meeting/teams_message kinds left out so dead enum members can't accumulate stale code paths.
+- **Phase 2 requirement IDs in scope:** `ADO-01, ADO-02, ADO-03, ADO-04, SESS-01, SESS-02, SESS-03, SESS-04, SESS-05` (9 IDs).
+- **Phase 2 requirement IDs deferred to v2:** `M365-01, M365-02, M365-03, M365-04, M365-05, M365-06` (6 IDs).
+- **`work-journal fetch <source>` debug subcommand:** `<source>` accepts `ado | claude | copilot` only.
+- **`doctor`:** Drops Graph-side check entirely from v1. Keeps ADO `az` check.
+- **`bootstrap`:** No mg/m365 spike step. Just `az login` confirmation.
+- **`notify/teams.py` Notes-to-Self rung 1:** Stays `[SKIP]` (no Chat.ReadWrite available). Notify rungs 2 (Windows toast) and 3 (OneDrive FAILURE-*.md) carry the load, as already wired in Phase 1.
+
+### Why we did not pursue the alternatives
+
+1. **Outlook COM / Teams cache fallback** (`<deferred>` escape hatch). Brittle, schema-volatile, banned by some corp policies. Held as escape hatch only; with M365 dropped from v1 entirely, it's unnecessary.
+2. **MyAccess admin-consent ticket.** Days-to-weeks turnaround blocks all forward progress. Phase 2 ships today on the narrowed scope; M365 sources can be revisited via MyAccess after the journal proves value.
+3. **WorkIQ / Microsoft 365 Copilot retrieval plane** (raised by Mihir, comparing to the `connect-writer` skill). Different runtime context — only available inside an interactive Claude/Copilot agent session, not from headless Task Scheduler. Trades determinism + per-bullet citations for LLM summarization, conflicts with PROJECT.md's anti-inflation core value. Possible Phase 3 enrichment in a later milestone, not a Phase 2 substitute.
+
+### What plans MUST NOT do (to preserve the v2 re-entry path)
+
+- Do NOT delete the M365 endpoint specifications in `02-RESEARCH.md` — they document the future v2 design.
+- Do NOT delete the Graph paginator skeleton in `_http.py` — keep it as a documented stub. The future v2 phase plugs Graph sources in without redesigning the wrapper.
+- Do NOT remove `M365-01..06` from `REQUIREMENTS.md` — leave them in place tagged as v2-deferred so the future phase can resurface them by ID.
+- Do NOT remove `GRAPH_RESOURCE` from `auth/scopes.py` — it's harmless dead code in v1 and the future v2 phase reuses the constant.
+
+</pivot>
 
 <domain>
 ## Phase Boundary
 
-Six fetchers — Teams, Outlook, Calendar, Azure DevOps, Claude Code sessions, Copilot CLI sessions — each implementing a uniform `Source` protocol and yielding canonical `ActivityItem` instances for any given `(start, end)` window. Sources own their wire-protocol concerns (Graph throttling + `@odata.nextLink` pagination, ADO `x-ms-continuationtoken`, BOM/partial-line/lock-tolerant JSONL streaming) and apply *source-local* deterministic drops inline (~95% size reduction before items leave the source).
+**[V1, post-pivot 2026-05-08]** Three fetchers — Azure DevOps, Claude Code sessions, Copilot CLI sessions — each implementing a uniform `Source` protocol and yielding canonical `ActivityItem` instances for any given `(start, end)` window. Sources own their wire-protocol concerns (ADO `x-ms-continuationtoken`, BOM/partial-line/lock-tolerant JSONL streaming) and apply *source-local* deterministic drops inline.
+
+**[V1.5/V2 — DEFERRED]** Three additional fetchers — Teams, Outlook, Calendar — once Graph-data auth becomes viable on the corp tenant (MyAccess admin-consent or alternative path).
 
 The unifying contract: `Source.fetch(window) -> FetchResult(items=[ActivityItem...], stats=FetchStats(raw_count, kept_count, dropped_breakdown, fetch_status, error?))`. One failing source MUST NOT abort the harvest; failures are recorded as `fetch_status="failed"` and the orchestrator carries on.
 
-**Out of this phase:** the cross-cutting "outcomes + key threads" inclusion bar (Phase 3 / FILT-01..05), any LLM call (Phase 3), the per-day orchestration loop and catch-up (Phase 4), Task Scheduler registration (Phase 5).
+**Out of this phase:** the cross-cutting "outcomes + key threads" inclusion bar (Phase 3 / FILT-01..05), any LLM call (Phase 3), the per-day orchestration loop and catch-up (Phase 4), Task Scheduler registration (Phase 5). Plus, **out of v1 entirely**: M365 sources (Outlook/Calendar/Teams) and any Graph-data auth (mg_token.py, m365_token.py).
 
 </domain>
 
