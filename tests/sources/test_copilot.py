@@ -436,3 +436,161 @@ def test_against_bundled_fixture(tmp_path, load_fixture, frozen_window):
     assert "git status" in payload["commands_run"]
     # The fixture's tool.execution_start carries data.path -> should be picked up.
     assert any("bar.py" in p for p in payload["files_modified"])
+
+
+# --- Schema drift regression: Copilot CLI 1.0.39 + agency wrapper shape -------
+
+
+def test_user_message_data_content_field(tmp_path, frozen_window):
+    """Real Copilot CLI uses data.content (not data.text) for user prompts.
+
+    Regression for: every real session dropped as 'abandoned' because
+    code only read data.text. Validates content-field path.
+    """
+    root = tmp_path / "session-state"
+    root.mkdir()
+    _write_session(
+        root,
+        "uuid-content",
+        events=[
+            {
+                "type": "session.start",
+                "data": {"sessionId": "uuid-content"},
+                "timestamp": "2026-05-08T10:00:00Z",
+            },
+            {
+                "type": "user.message",
+                "data": {"content": "review this PR"},  # NEW shape
+                "timestamp": "2026-05-08T10:01:00Z",
+            },
+            {
+                "type": "user.message",
+                "data": {"text": "legacy fallback"},  # legacy shape still works
+                "timestamp": "2026-05-08T10:02:00Z",
+            },
+        ],
+        workspace={
+            "id": "uuid-content",
+            "cwd": "C:/repo",
+            "git_root": "C:/repo",
+            "updated_at": "2026-05-08T10:05:00Z",
+        },
+    )
+    src = CopilotSource(root=root)
+    result = src.fetch(frozen_window)
+    assert result.stats.fetch_status == "ok"
+    assert len(result.items) == 1
+    payload = result.items[0].payload
+    assert payload["prompt_count"] == 2
+    assert payload["intent"]  # not empty
+    assert "review this PR" in payload["intent"] or "legacy fallback" in payload["intent"]
+
+
+def test_powershell_tool_call_as_command(tmp_path, frozen_window):
+    """tool.execution_start with toolName=powershell should populate commands_run.
+
+    Regression: real Copilot CLI emits no shell_completed events; commands
+    flow through tool.execution_start with toolName in {powershell,Bash,...}
+    and data.arguments.command.
+    """
+    root = tmp_path / "session-state"
+    root.mkdir()
+    _write_session(
+        root,
+        "uuid-ps",
+        events=[
+            {
+                "type": "user.message",
+                "data": {"content": "run a script"},
+                "timestamp": "2026-05-08T10:00:00Z",
+            },
+            {
+                "type": "tool.execution_start",
+                "data": {
+                    "toolName": "powershell",
+                    "arguments": {"command": "Get-ChildItem"},
+                },
+                "timestamp": "2026-05-08T10:01:00Z",
+            },
+            {
+                "type": "tool.execution_start",
+                "data": {
+                    "toolName": "Bash",
+                    "arguments": {"command": "ls -la"},
+                },
+                "timestamp": "2026-05-08T10:02:00Z",
+            },
+        ],
+        workspace={
+            "id": "uuid-ps",
+            "cwd": "C:/repo",
+            "git_root": "C:/repo",
+            "updated_at": "2026-05-08T10:05:00Z",
+        },
+    )
+    src = CopilotSource(root=root)
+    result = src.fetch(frozen_window)
+    assert len(result.items) == 1
+    cmds = result.items[0].payload["commands_run"]
+    assert "Get-ChildItem" in cmds
+    assert "ls -la" in cmds
+
+
+def test_edit_tool_call_as_file_modified(tmp_path, frozen_window):
+    """tool.execution_start with toolName=Edit should populate files_modified.
+
+    Regression: real Copilot CLI nests file_path under data.arguments,
+    not data.path / data.input.file_path.
+    """
+    root = tmp_path / "session-state"
+    root.mkdir()
+    _write_session(
+        root,
+        "uuid-edit",
+        events=[
+            {
+                "type": "user.message",
+                "data": {"content": "fix the bug"},
+                "timestamp": "2026-05-08T10:00:00Z",
+            },
+            {
+                "type": "tool.execution_start",
+                "data": {
+                    "toolName": "Edit",
+                    "arguments": {"file_path": "C:/repo/src/main.py"},
+                },
+                "timestamp": "2026-05-08T10:01:00Z",
+            },
+            {
+                "type": "tool.execution_start",
+                "data": {
+                    "toolName": "Write",
+                    "arguments": {"file_path": "C:/repo/tests/test_main.py"},
+                },
+                "timestamp": "2026-05-08T10:02:00Z",
+            },
+            {
+                # Non-editor tool with file_path should NOT show up.
+                "type": "tool.execution_start",
+                "data": {
+                    "toolName": "report_intent",
+                    "arguments": {"intent": "fixing bug"},
+                },
+                "timestamp": "2026-05-08T10:03:00Z",
+            },
+        ],
+        workspace={
+            "id": "uuid-edit",
+            "cwd": "C:/repo",
+            "git_root": "C:/repo",
+            "updated_at": "2026-05-08T10:05:00Z",
+        },
+    )
+    src = CopilotSource(root=root)
+    result = src.fetch(frozen_window)
+    assert len(result.items) == 1
+    files = result.items[0].payload["payload"] if False else result.items[0].payload["files_modified"]
+    assert "C:/repo/src/main.py" in files
+    assert "C:/repo/tests/test_main.py" in files
+    assert len(files) == 2  # report_intent ignored
+

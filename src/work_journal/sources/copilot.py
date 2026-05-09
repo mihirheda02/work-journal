@@ -50,6 +50,19 @@ LIST_CAP = 50
 ACTIVE_SESSION_MTIME_WINDOW_SEC = 60.0
 MAX_FILE_BYTES = 200 * 1024 * 1024  # 200MB — D-13 oversized-file drop
 MAX_LINE_BYTES = 1 * 1024 * 1024    # 1MB — SESS-03 oversized-line drop
+
+# Schema-drift tolerance for tool.execution_start events (Copilot CLI 1.0.39+).
+# Names lowercased before matching.
+_SHELL_TOOLS = {"powershell", "bash", "cmd", "sh", "shell"}
+_EDITOR_TOOLS = {
+    "edit",
+    "write",
+    "multiedit",
+    "notebookedit",
+    "str_replace_editor",
+    "create",
+    "patch",
+}
 UTF8_BOM = b"\xef\xbb\xbf"
 
 
@@ -268,7 +281,8 @@ class CopilotSource:
                     session_end = ts
 
             if etype == "user.message":
-                text = data.get("text")
+                # Copilot CLI 1.0.39+ uses data.content; legacy/test fixtures use data.text.
+                text = data.get("content") or data.get("text")
                 if isinstance(text, str):
                     prompt_count += 1
                     if ts is not None:
@@ -286,17 +300,39 @@ class CopilotSource:
                     files_modified.append(fp)
 
             elif etype == "tool.execution_start":
-                # Edit/Write-equivalent tools: schema undocumented; try several
-                # known shapes defensively.
-                fp = data.get("path") or data.get("file_path")
-                if not isinstance(fp, str):
-                    tinp = data.get("input") or {}
-                    if isinstance(tinp, dict):
-                        cand = tinp.get("file_path") or tinp.get("path")
-                        if isinstance(cand, str):
-                            fp = cand
-                if isinstance(fp, str):
-                    files_modified.append(fp)
+                # Schema drifts across copilotVersion. Real shape (1.0.39+ + agency wrapper):
+                #   data.toolName + data.arguments.{file_path,path,command}
+                # Legacy/fixture shape:
+                #   data.path / data.file_path / data.input.{file_path,path}
+                tool_name = data.get("toolName") or data.get("tool_name") or ""
+                tool_name_lc = tool_name.lower() if isinstance(tool_name, str) else ""
+                args = data.get("arguments") if isinstance(data.get("arguments"), dict) else {}
+
+                if tool_name_lc and tool_name_lc in _SHELL_TOOLS:
+                    cmd = args.get("command") if args else None
+                    if not isinstance(cmd, str):
+                        cmd = data.get("command")
+                    if isinstance(cmd, str):
+                        commands_run.append(cmd)
+                else:
+                    # Treat as file-modifying tool if name matches editor set,
+                    # otherwise still try to extract a file_path defensively for
+                    # unknown tools that happen to carry one (no-op if absent).
+                    fp = None
+                    if args:
+                        fp = args.get("file_path") or args.get("path")
+                    if not isinstance(fp, str):
+                        fp = data.get("path") or data.get("file_path")
+                    if not isinstance(fp, str):
+                        tinp = data.get("input") or {}
+                        if isinstance(tinp, dict):
+                            cand = tinp.get("file_path") or tinp.get("path")
+                            if isinstance(cand, str):
+                                fp = cand
+                    if isinstance(fp, str) and (
+                        not tool_name_lc or tool_name_lc in _EDITOR_TOOLS
+                    ):
+                        files_modified.append(fp)
 
             # All other event types ignored (SESS-05 schema-drift tolerance).
 
