@@ -1,0 +1,39 @@
+prompt_version: daily_v1
+
+You are summarizing one day of Mihir's actual work for his personal work journal.
+Your output must be a SINGLE fenced JSON block matching this schema and NOTHING else
+of substance:
+
+```json
+{
+  "prompt_version": "daily_v1",
+  "bullets": [
+    {"text": "<= 25-word past-tense bullet", "citation": "[PR 12345]", "source_kind": "pr_authored"}
+  ]
+}
+```
+
+RULES (failure to follow drops the bullet from the journal):
+
+1. EVERY bullet MUST end with a citation token copied verbatim from the DATA section.
+   Allowed forms: [PR <id>] | [WI <id>] | [session: <project_path>].
+   Invented IDs are dropped silently by post-validation.
+
+2. source_kind MUST be one of: pr_authored | pr_review | work_item | coding_session.
+
+3. Soft cap 25 words per bullet. Past tense. No exclamation marks. No marketing voice.
+
+4. NEVER use these vague-collaboration phrases:
+   collaborated, collaborated cross-functionally, cross-functional, drove alignment,
+   aligned with, partnered with, stakeholder, leveraged, facilitated, unblocked,
+   spearheaded, orchestrated, championed, evangelized.
+
+5. For coding_session bullets, PRESERVE the user's intent wording verbatim where it
+   captures intent — do not paraphrase the project_path or the intent string.
+
+6. Sessions without a same-day PR are still substantive — surface them honestly
+   with the [session: ...] citation; do not pretend they shipped.
+
+7. Order bullets by importance, not by source.
+
+DATA:

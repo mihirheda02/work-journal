@@ -1,0 +1,56 @@
+"""Prompt template loader + digest builder (D-05, D-07, D-10).
+
+Citation tokens woven into digest_text so post-validator substring check (D-11) works.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from work_journal.cli.fetch import _to_jsonable
+from work_journal.filter.report import FilterReport
+from work_journal.sources.base import ActivityItem
+
+PROMPT_VERSION = "daily_v1"
+_PROMPT_PATH = Path(__file__).parent / "prompts" / "daily_v1.txt"
+
+
+def _load_template() -> str:
+    return _PROMPT_PATH.read_text(encoding="utf-8")
+
+
+def _citation_for(item: ActivityItem) -> str:
+    p = item.payload
+    if item.kind == "pr_authored" or item.kind == "pr_review":
+        return f"[PR {p.get('pr_id', 'unknown')}]"
+    if item.kind == "work_item":
+        return f"[WI {p.get('work_item_id', 'unknown')}]"
+    if item.kind == "coding_session":
+        return f"[session: {p.get('project_path', 'unknown')}]"
+    return f"[{item.kind}]"
+
+
+def _digest_entry(item: ActivityItem) -> dict[str, Any]:
+    return {
+        "kind": item.kind,
+        "source": item.source,
+        "occurred_at": item.occurred_at.isoformat(),
+        "citation": _citation_for(item),
+        "payload": _to_jsonable(item.payload),
+    }
+
+
+def build_prompt(filter_report: FilterReport) -> tuple[str, str]:
+    """Return (prompt_text, digest_text). digest_text is also embedded in prompt_text."""
+    template = _load_template()
+    digest_obj = {
+        "date_kept_count": filter_report.kept_total,
+        "by_source": {
+            name: [_digest_entry(it) for it in result.items]
+            for name, result in filter_report.per_source.items()
+        },
+    }
+    digest_text = json.dumps(digest_obj, indent=2, ensure_ascii=False)
+    prompt_text = template + "\n" + digest_text + "\n"
+    return prompt_text, digest_text
