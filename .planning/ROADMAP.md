@@ -75,7 +75,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   5. Each daily summary contains a per-source status header showing pre-filter and post-filter counts (e.g., "Teams: 12 messages → 3 substantive"), giving the user visibility into how aggressively each source was filtered
 **Plans**: 3 plans
 - [x] 03-01-layer1-filter-PLAN.md — filter/{inclusion,report}.py + Wave 0 tests/phase3/ scaffolding (FILT-01..05)
-- [ ] 03-02-summarize-PLAN.md — summarize/{copilot,prompt,post_validate,render}.py + daily_v1.txt prompt + PromptOutputInvalid (SUMM-01..04)
+- [x] 03-02-summarize-PLAN.md — summarize/{copilot,prompt,post_validate,render}.py + daily_v1.txt prompt + PromptOutputInvalid (SUMM-01..04)
 - [ ] 03-03-dry-run-cli-PLAN.md — cli/dry_run.py + cli/__init__.py dispatch + integration tests + live Copilot smoke gate (CLI-04)
 
 ### Phase 4: Orchestration + Catch-up
@@ -106,7 +106,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 |-------|----------------|--------|-----------|
 | 1. Foundation | 7/7 | Complete    | 2026-05-08 |
 | 2. Sources | 0/8 | Not started | - |
-| 3. Filter + Summarize | 1/3 | In Progress|  |
+| 3. Filter + Summarize | 2/3 | In Progress|  |
 | 4. Orchestration + Catch-up | 0/? | Not started | - |
 | 5. Deployment + Polish | 0/? | Not started | - |
 
