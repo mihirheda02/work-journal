@@ -46,6 +46,7 @@ Phases: [■ ▢ ▢ ▢ ▢]   20% complete
 | 2026-05-08 | [auth-az-pivot](quick/260508-hcg-auth-az-pivot/SUMMARY.md) | MSAL/DPAPI/broker tier replaced with `az account get-access-token` shell-out — bootstrap + doctor pass against real corp tenant |
 | 2026-05-08 | [toast-notify-rung](quick/260508-kuj-toast-notify-rung/SUMMARY.md) | Added Windows toast as notify-ladder rung 2 (between dead Teams and OneDrive `FAILURE-*.md`); zero-dep PowerShell + `Windows.UI.Notifications` COM; smoke-confirmed on user's machine |
 | 2026-05-09 | [copilot-schema-drift-fix](quick/260509-ene-copilot-schema-drift-fix/SUMMARY.md) | Copilot CLI 1.0.39 + agency wrapper uses `data.content` (not `data.text`) for user prompts and nests shell/file tool args under `tool.execution_start.data.arguments.*`. Live smoke now keeps 3 sessions on 5/7 (was 0); zero abandoned drops. 16/16 copilot tests, 165/165 full suite. |
+| 2026-05-10 | [fetch-tz-flag](quick/260510-hay-fetch-tz-flag/SUMMARY.md) | Added `--tz <IANA>` to `fetch <source>` so `--date` builds the local-tz day-window instead of UTC. Bridge until Phase 4's `cfg.local_tz`. Precedence: `--tz` > `cfg.local_tz` > UTC. Invalid IANA exits non-zero. 168/168 tests. |
 
 ## Performance Metrics
 
