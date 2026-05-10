@@ -23,7 +23,7 @@ import json
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from work_journal.config import Config, ConfigError, load_dotenv_if_present
 from work_journal.obs import get_logger
@@ -88,6 +88,7 @@ def cmd_fetch(
     date_str: str | None,
     start: str | None,
     end: str | None,
+    tz_arg: str | None = None,
     as_json: bool,
 ) -> int:
     # Defense in depth: argparse `choices=` already constrains source_name,
@@ -107,9 +108,20 @@ def cmd_fetch(
         return 1
 
     # Window: --date takes precedence; else --start/--end pair; else today's local day.
-    # Config doesn't currently expose local_tz (Phase 4 work); fall back to UTC.
-    local_tz_name = getattr(cfg, "local_tz", None)
-    local_tz = ZoneInfo(local_tz_name) if local_tz_name else ZoneInfo("UTC")
+    # Timezone resolution for --date: --tz > cfg.local_tz (Phase 4) > UTC fallback.
+    # --tz is ignored when --start/--end are used (those carry their own tz).
+    if tz_arg:
+        try:
+            local_tz = ZoneInfo(tz_arg)
+        except (ZoneInfoNotFoundError, ValueError) as e:
+            print(
+                f"ERROR: invalid --tz {tz_arg!r} -- {e}. "
+                f"Use an IANA name like 'America/Los_Angeles' or 'UTC'."
+            )
+            return 1
+    else:
+        local_tz_name = getattr(cfg, "local_tz", None)
+        local_tz = ZoneInfo(local_tz_name) if local_tz_name else ZoneInfo("UTC")
     try:
         if date_str:
             window = _parse_date_window(date_str, local_tz)

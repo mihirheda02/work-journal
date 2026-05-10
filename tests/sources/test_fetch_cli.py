@@ -171,3 +171,77 @@ def test_fetch_argparse_accepts_v1_sources():
         assert ns.cmd == "fetch"
         assert ns.source == name
         assert ns.date == "2026-05-08"
+
+
+# --- --tz flag (260510-hay-fetch-tz-flag) ----------------------------------
+
+
+def test_fetch_tz_flag_builds_local_day_window(tmp_path, monkeypatch, capsys):
+    """--tz America/Los_Angeles + --date 2026-05-08 => UTC start at 07:00Z (PDT)."""
+    from work_journal.cli import main
+    from work_journal.cli import fetch as fetch_mod
+
+    _set_min_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        fetch_mod,
+        "build_source",
+        lambda name, cfg: _StubSource(name=name, result=_make_result("ado", "ok", [])),
+    )
+    rc = main([
+        "fetch", "ado",
+        "--date", "2026-05-08",
+        "--tz", "America/Los_Angeles",
+        "--json",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out[out.index("{"):])
+    # 2026-05-08 is in PDT (UTC-7), so local midnight => 07:00 UTC.
+    assert payload["window"]["start_utc"] == "2026-05-08T07:00:00+00:00"
+    assert payload["window"]["end_utc"] == "2026-05-09T07:00:00+00:00"
+
+
+def test_fetch_tz_flag_invalid_iana_returns_nonzero(tmp_path, monkeypatch, capsys):
+    """Bogus IANA name => non-zero exit with helpful message, no fetch attempt."""
+    from work_journal.cli import main
+    from work_journal.cli import fetch as fetch_mod
+
+    _set_min_env(monkeypatch, tmp_path)
+    called = {"build": False}
+
+    def _stub(name, cfg):
+        called["build"] = True
+        return _StubSource(name=name, result=_make_result(name, "ok", []))
+
+    monkeypatch.setattr(fetch_mod, "build_source", _stub)
+    rc = main(["fetch", "ado", "--date", "2026-05-08", "--tz", "Foo/Bar"])
+    assert rc == 1
+    assert called["build"] is False  # short-circuited before source build
+    out = capsys.readouterr().out
+    assert "invalid --tz" in out.lower()
+
+
+def test_fetch_tz_flag_ignored_with_explicit_start_end(tmp_path, monkeypatch, capsys):
+    """--start/--end carry their own offset; --tz is ignored (no error, no override)."""
+    from work_journal.cli import main
+    from work_journal.cli import fetch as fetch_mod
+
+    _set_min_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        fetch_mod,
+        "build_source",
+        lambda name, cfg: _StubSource(name=name, result=_make_result("ado", "ok", [])),
+    )
+    rc = main([
+        "fetch", "ado",
+        "--start", "2026-05-08T00:00:00+00:00",
+        "--end", "2026-05-09T00:00:00+00:00",
+        "--tz", "America/Los_Angeles",  # ignored
+        "--json",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out[out.index("{"):])
+    # Window comes from --start/--end as-is (UTC), not shifted by --tz.
+    assert payload["window"]["start_utc"] == "2026-05-08T00:00:00+00:00"
+    assert payload["window"]["end_utc"] == "2026-05-09T00:00:00+00:00"

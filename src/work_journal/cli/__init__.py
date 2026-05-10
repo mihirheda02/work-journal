@@ -88,6 +88,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--end", help="ISO 8601 with tz; pair with --start"
     )
     f.add_argument(
+        "--tz",
+        help=(
+            "IANA timezone for --date (e.g. America/Los_Angeles). "
+            "Falls back to UTC. Ignored when --start/--end are used."
+        ),
+    )
+    f.add_argument(
         "--json", action="store_true", help="Emit machine-parseable JSON"
     )
 
@@ -144,6 +151,7 @@ def main(argv: list[str] | None = None) -> int:
                 date_str=args.date,
                 start=args.start,
                 end=args.end,
+                tz_arg=args.tz,
                 as_json=args.json,
             )
     except AuthExpired as e:
