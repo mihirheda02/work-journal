@@ -1,0 +1,100 @@
+"""CLI integration: `work-journal dry-run` (CLI-04).
+
+Mirrors tests/sources/test_fetch_cli.py -- stub all v1 sources via
+monkeypatching registry.build_source so the test is hermetic.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import pytest
+
+from work_journal.sources.base import FetchResult, FetchStats
+
+
+@dataclass
+class _StubSource:
+    name: str
+    result: FetchResult
+
+    def fetch(self, window):
+        return self.result
+
+
+def _set_min_env(monkeypatch, tmp_path):
+    # Mirror tests/sources/test_fetch_cli.py minimal env setup. The real
+    # env var is WORK_JOURNAL_ADO_ORG (see src/work_journal/config.py); the
+    # plan draft used a shorter WJ_ADO_ORG name that does not exist.
+    monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "myorg")
+    monkeypatch.chdir(tmp_path)  # avoid picking up a stray .env from repo root
+
+
+def _empty_result(name: str) -> FetchResult:
+    return FetchResult(
+        items=[],
+        stats=FetchStats(
+            source_name=name, raw_count=0, kept_count=0,
+            dropped_breakdown={}, fetch_status="ok", error=None,
+        ),
+    )
+
+
+def test_dry_run_empty_day_prints_marker_and_skips_copilot(tmp_path, monkeypatch, capsys):
+    """Empty-day path (FILT-05) prints '_(no substantive activity)_' and never invokes Copilot."""
+    from work_journal.cli import dry_run as dry_mod
+    from work_journal.cli import main
+
+    _set_min_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        dry_mod, "build_source",
+        lambda name, cfg: _StubSource(name=name, result=_empty_result(name)),
+    )
+
+    # Sentinel: if Copilot subprocess is invoked, fail. Patch on cli.dry_run
+    # module because cli/dry_run.py uses `from ... import run_copilot` (bound
+    # local name); patching summarize.copilot.run_copilot would not catch it.
+    from work_journal.cli import dry_run as dry_mod_cp
+
+    def _no_copilot(*a, **kw):
+        raise AssertionError("Copilot was invoked on an empty day -- FILT-05 violation")
+
+    monkeypatch.setattr(dry_mod_cp, "run_copilot", _no_copilot)
+
+    rc = main(["dry-run", "--date", "2026-05-08"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "## 2026-05-08" in out
+    assert "_(no substantive activity)_" in out
+
+
+def test_dry_run_invalid_tz_exits_one(tmp_path, monkeypatch, capsys):
+    from work_journal.cli import main
+    _set_min_env(monkeypatch, tmp_path)
+    rc = main(["dry-run", "--date", "2026-05-08", "--tz", "Not/AReal/Zone"])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "invalid --tz" in err.lower() or "tz" in err.lower()
+
+
+def test_dry_run_invalid_date_exits_one(tmp_path, monkeypatch, capsys):
+    from work_journal.cli import main
+    _set_min_env(monkeypatch, tmp_path)
+    rc = main(["dry-run", "--date", "not-a-date"])
+    assert rc == 1
+
+
+def test_dry_run_help_includes_date_and_tz(capsys):
+    from work_journal.cli import main
+    with pytest.raises(SystemExit) as excinfo:
+        main(["dry-run", "--help"])
+    assert excinfo.value.code == 0
+    out = capsys.readouterr().out
+    assert "--date" in out
+    assert "--tz" in out
+
+
+def test_dry_run_missing_date_argparse_error(capsys):
+    from work_journal.cli import main
+    with pytest.raises(SystemExit) as excinfo:
+        main(["dry-run"])
+    assert excinfo.value.code != 0
