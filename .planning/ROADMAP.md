@@ -73,7 +73,10 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   3. None of the forbidden vague-collaboration phrases ("collaborated extensively", "drove alignment", "facilitated", "leveraged", etc.) appear in any bullet across a sample of dry-runs
   4. An empty-input day (zero qualifying ActivityItems after Layer-1 filter) produces an empty/near-empty entry without invoking the Copilot CLI; the journal honestly reflects "nothing substantive"
   5. Each daily summary contains a per-source status header showing pre-filter and post-filter counts (e.g., "Teams: 12 messages → 3 substantive"), giving the user visibility into how aggressively each source was filtered
-**Plans**: TBD
+**Plans**: 3 plans
+- [ ] 03-01-layer1-filter-PLAN.md — filter/{inclusion,report}.py + Wave 0 tests/phase3/ scaffolding (FILT-01..05)
+- [ ] 03-02-summarize-PLAN.md — summarize/{copilot,prompt,post_validate,render}.py + daily_v1.txt prompt + PromptOutputInvalid (SUMM-01..04)
+- [ ] 03-03-dry-run-cli-PLAN.md — cli/dry_run.py + cli/__init__.py dispatch + integration tests + live Copilot smoke gate (CLI-04)
 
 ### Phase 4: Orchestration + Catch-up
 **Goal**: Compose the full pipeline through Phase 1-3 ports. The orchestrator plans per-day windows from `(last_successful_run, now]`, capped at 7 days, partitions by local-tz calendar day, fans out source fetches via `asyncio.gather(return_exceptions=True)`, runs filter → summarize → atomic-append per day, and saves state after each day so a mid-window failure resumes cleanly. Re-runs on a date with an existing `## YYYY-MM-DD` header are no-ops.
@@ -103,7 +106,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 |-------|----------------|--------|-----------|
 | 1. Foundation | 7/7 | Complete    | 2026-05-08 |
 | 2. Sources | 0/8 | Not started | - |
-| 3. Filter + Summarize | 0/? | Not started | - |
+| 3. Filter + Summarize | 0/3 | Not started | - |
 | 4. Orchestration + Catch-up | 0/? | Not started | - |
 | 5. Deployment + Polish | 0/? | Not started | - |
 
