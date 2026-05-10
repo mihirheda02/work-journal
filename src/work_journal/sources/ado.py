@@ -53,7 +53,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -453,13 +453,21 @@ class AdoSource:
     ) -> list[ActivityItem]:
         """WIQL POST -> ids -> batch GET workItems -> per-WI comments filter."""
         wiql_url = f"{self._base_url()}/_apis/wit/wiql"
-        # WIQL string interpolation is bounded: only ISO-Z timestamps from
-        # _iso_z (we control format) are interpolated. No user input.
+        # Strict ADO tenants (e.g. msazure) configure [System.ChangedDate] as
+        # date-only precision and reject WIQL comparisons that include a time
+        # component. Use date-only strings that cover the full UTC window;
+        # _build_work_item below applies strict-UTC-bounds filtering on
+        # individual comments, so a slightly wider WIQL net is harmless.
+        # WIQL string interpolation is bounded: only date strings derived
+        # from caller-controlled tz-aware datetimes are interpolated.
+        start_date = start.date().isoformat()
+        # end is exclusive; the last in-window instant is just before `end`.
+        end_date_inclusive = (end - timedelta(microseconds=1)).date().isoformat()
         query = (
             "SELECT [System.Id] FROM WorkItems WHERE "
             "([System.CreatedBy] = @Me OR [System.ChangedBy] = @Me) "
-            f"AND [System.ChangedDate] >= '{_iso_z(start)}' "
-            f"AND [System.ChangedDate] <  '{_iso_z(end)}'"
+            f"AND [System.ChangedDate] >= '{start_date}' "
+            f"AND [System.ChangedDate] <= '{end_date_inclusive}'"
         )
         try:
             resp = client.post(
@@ -472,8 +480,12 @@ class AdoSource:
         except httpx.HTTPError:
             raise
         if resp.status_code >= 400:
+            # Surface ADO's error body so common WIQL issues (org-wide scope
+            # restrictions, syntax) are debuggable in failed-fetch reports.
+            body = resp.text[:500] if resp.text else ""
             raise PermanentHTTPError(
-                f"WIQL POST returned {resp.status_code}", status=resp.status_code
+                f"WIQL POST returned {resp.status_code}: {body}",
+                status=resp.status_code,
             )
         wi_refs = resp.json().get("workItems", []) or []
         if not wi_refs:
