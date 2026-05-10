@@ -40,3 +40,12 @@ class SummarizerUnavailable(WorkJournalError):
     Remediation: verify `copilot --version` works in user shell.
     Used by Phase 3 — declared here for stable import path.
     """
+
+
+class PromptOutputInvalid(WorkJournalError):
+    """Copilot CLI returned output that failed parse / schema / citation validation.
+
+    Remediation: inspect logs for `summarize.parse.fail` event; check prompt template
+    version drift. Raised when no fenced JSON block is found, JSON parse fails, or
+    schema mismatch (missing 'bullets' key, etc.).
+    """
