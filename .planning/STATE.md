@@ -47,6 +47,7 @@ Phases: [■ ▢ ▢ ▢ ▢]   20% complete
 | 2026-05-08 | [toast-notify-rung](quick/260508-kuj-toast-notify-rung/SUMMARY.md) | Added Windows toast as notify-ladder rung 2 (between dead Teams and OneDrive `FAILURE-*.md`); zero-dep PowerShell + `Windows.UI.Notifications` COM; smoke-confirmed on user's machine |
 | 2026-05-09 | [copilot-schema-drift-fix](quick/260509-ene-copilot-schema-drift-fix/SUMMARY.md) | Copilot CLI 1.0.39 + agency wrapper uses `data.content` (not `data.text`) for user prompts and nests shell/file tool args under `tool.execution_start.data.arguments.*`. Live smoke now keeps 3 sessions on 5/7 (was 0); zero abandoned drops. 16/16 copilot tests, 165/165 full suite. |
 | 2026-05-10 | [fetch-tz-flag](quick/260510-hay-fetch-tz-flag/SUMMARY.md) | Added `--tz <IANA>` to `fetch <source>` so `--date` builds the local-tz day-window instead of UTC. Bridge until Phase 4's `cfg.local_tz`. Precedence: `--tz` > `cfg.local_tz` > UTC. Invalid IANA exits non-zero. 168/168 tests. |
+| 2026-05-10 | ado-strict-tenant-fixes (3 commits, no quick-task dir) | Live smoke against `dev.azure.com/msazure` surfaced three strict-tenant API quirks: `connectionData` requires `api-version=7.1-preview.1` (`6ddfe81`); `searchCriteria.queryTimeRangeType=closed` requires explicit `status` per mode — `created/updated→all`, `closed→completed` (`f4d7714`); `[System.ChangedDate]` is date-only precision so WIQL must use date strings + post-filter on comments (`45004de`). All three sources (ADO, Claude, Copilot) now verified live; 168/168 tests still pass. |
 
 ## Performance Metrics
 
