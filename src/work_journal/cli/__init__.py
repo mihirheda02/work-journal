@@ -98,6 +98,25 @@ def build_parser() -> argparse.ArgumentParser:
         "--json", action="store_true", help="Emit machine-parseable JSON"
     )
 
+    # `dry-run` is the calibration subcommand (CLI-04). Renders the day's
+    # summary to stdout WITHOUT writing to the journal. Headless-safe.
+    dr = sub.add_parser(
+        "dry-run",
+        help="Preview a day's summary on stdout (no journal write)",
+    )
+    dr.add_argument(
+        "--date",
+        required=True,
+        help="YYYY-MM-DD -- the local-tz calendar day to preview",
+    )
+    dr.add_argument(
+        "--tz",
+        help=(
+            "IANA timezone for --date (e.g. America/Los_Angeles). "
+            "Falls back to UTC."
+        ),
+    )
+
     return p
 
 
@@ -153,6 +172,14 @@ def main(argv: list[str] | None = None) -> int:
                 end=args.end,
                 tz_arg=args.tz,
                 as_json=args.json,
+            )
+        if args.cmd == "dry-run":
+            from work_journal.cli.dry_run import cmd_dry_run
+
+            return cmd_dry_run(
+                run_id=run_id,
+                date_str=args.date,
+                tz_arg=args.tz,
             )
     except AuthExpired as e:
         log.error("cli.auth_expired", error=str(e))
