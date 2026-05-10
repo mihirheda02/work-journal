@@ -33,7 +33,13 @@ def _bump(d: dict[str, int], k: str) -> None:
 def validate_output(stdout: str, digest_text: str) -> ValidationResult:
     matches = _FENCE_RE.findall(stdout)
     if not matches:
-        log.error("summarize.parse.fail", reason="no_fenced_json")
+        snippet = (stdout or "")[:600].replace("\n", "\\n")
+        log.error(
+            "summarize.parse.fail",
+            reason="no_fenced_json",
+            stdout_bytes=len(stdout or ""),
+            stdout_head=snippet,
+        )
         raise PromptOutputInvalid("no fenced ```json block found in copilot stdout")
 
     raw = matches[-1]
