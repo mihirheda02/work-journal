@@ -12,24 +12,28 @@ Each daily entry must reflect *real outcomes and substantive contributions* — 
 
 ### Validated
 
-(None yet — ship to validate)
+Validated end-to-end via live smoke against real corp tenant + Copilot CLI 1.0.39 (2026-05-13):
+
+- [x] Mine local Claude Code session JSONLs (`~/.claude/projects/`) — extract user prompts, files modified, commands run; deterministic pre-filter before AI *(Phase 2)*
+- [x] Mine local Copilot CLI session state (`~/.copilot/session-state/`) — same deterministic pre-filter approach *(Phase 2)*
+- [x] Pull last-24h activity from ADO (PRs authored, PRs reviewed with substantive comments, work items updated) *(Phase 2 — corp tenant 404s on `/comments` endpoint surface as `fetch_status=failed`, isolated)*
+- [x] Authenticate to Microsoft Graph and Azure DevOps via Entra (`az` CLI shell-out — borrowed tokens; no PATs) *(Phase 1; Graph auth deferred to v2 — see deferred list)*
+- [x] Summarize the consolidated daily digest using `copilot -p` (GitHub Copilot CLI) invoked as a subprocess *(Phase 3 — invocation contract: `-p @<temp_file> --allow-all-tools`; `-p -` does NOT read stdin in 1.0.39)*
+- [x] "Outcomes + key threads" filter: include things Mihir produced/decided/changed; drop one-line acknowledgments / drive-by approvals / abandoned sessions *(Phase 3 — Layer-1 deterministic + LLM judgment + post-validator citation check; calibrated against real days, no threshold tuning needed)*
 
 ### Active
 
 - [ ] Daily run at ~5:30pm via Windows Task Scheduler on Mihir's laptop
 - [ ] Catch-up logic: each run covers the window `(last_successful_run, now)`, partitioned by calendar day, capped at 7 days
-- [ ] Pull last-24h activity from Teams (sent messages + @mentions)
-- [ ] Pull last-24h activity from Outlook (substantive emails sent + replied)
-- [ ] Pull last-24h activity from Outlook Calendar (meetings attended)
-- [ ] Pull last-24h activity from ADO (PRs authored, PRs reviewed with substantive comments, work items updated)
-- [ ] Mine local Claude Code session JSONLs (`~/.claude/projects/`) — extract user prompts, files modified, commands run; deterministic pre-filter before AI
-- [ ] Mine local Copilot CLI session state (`~/.copilot/session-state/`) — same deterministic pre-filter approach
-- [ ] Authenticate to Microsoft Graph and Azure DevOps via Entra (`az` CLI shell-out — borrowed tokens; no PATs). Note: az's pre-consented Graph scopes are admin/identity-shaped and don't include personal-data reads — Phase 2 fetchers will need a different Graph auth source.
-- [ ] Summarize the consolidated daily digest using `copilot -p` (GitHub Copilot CLI) invoked as a subprocess
-- [ ] "Outcomes + key threads" filter: include things Mihir produced/decided/changed, plus multi-turn conversations where he added context or reached a decision; drop one-line "thanks" / acknowledgments / pure receive
 - [ ] Append to monthly journal files: `<OneDrive>/work-journal/YYYY/MM.md` (auto-create year/month files)
 - [ ] On failure, send a "Notes to Self" Teams message via Graph (`POST /me/chats/{notesToSelf}/messages`) describing what broke
 - [ ] All journal output stored in Mihir's Microsoft work OneDrive — accessible from phone via OneDrive app
+
+### Deferred to v2
+
+- Pull last-24h activity from Teams (sent messages + @mentions) — *blocked by corp Graph admin-consent (2026-05-08 spike)*
+- Pull last-24h activity from Outlook (substantive emails sent + replied) — *same blocker*
+- Pull last-24h activity from Outlook Calendar (meetings attended) — *same blocker*
 
 ### Out of Scope
 
@@ -96,4 +100,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-07 after initialization*
+*Last updated: 2026-05-13 after Phase 3 (filter + summarize + dry-run) completion*
