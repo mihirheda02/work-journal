@@ -109,9 +109,9 @@ def cmd_dry_run(
 
     # Layer-2: build prompt, invoke Copilot, post-validate.
     try:
-        prompt_text, digest_text = build_prompt(filter_report)
+        prompt_text, _digest_text, citation_set = build_prompt(filter_report)
         stdout = run_copilot(prompt_text)
-        validation_result = validate_output(stdout, digest_text)
+        validation_result = validate_output(stdout, citation_set)
     except SummarizerUnavailable as e:
         log.error("dry_run.summarizer_unavailable", error=str(e))
         print(f"ERROR: summarizer unavailable -- {e}", file=sys.stderr)

@@ -65,6 +65,7 @@ def harvest_all(
             status=result.stats.fetch_status,
             kept=result.stats.kept_count,
             dropped=sum(result.stats.dropped_breakdown.values()),
+            dropped_breakdown=dict(result.stats.dropped_breakdown),
         )
         results[name] = result
     return results

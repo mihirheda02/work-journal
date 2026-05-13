@@ -1,13 +1,18 @@
 """Post-validation of Copilot CLI output (D-05, D-11, D-12).
 
-- Extract LAST fenced ```json block (banners come first; output last).
-- Citation substring check against the digest fed to the LLM (anti-hallucination).
+- Extract LAST fenced ``json block (banners come first; output last).
+- Citation set-membership check against the digest's citation tokens
+  (anti-hallucination). Set-membership is the right primitive here — the
+  earlier substring-against-``digest_text`` check produced false negatives on
+  Windows session paths because ``digest_text`` is JSON-serialized and
+  contains ``\\\\`` while the LLM emits ``\\`` after JSON decode.
 - 25-word soft cap (warn-only; do NOT drop).
 """
 from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from work_journal.exceptions import PromptOutputInvalid
@@ -30,7 +35,18 @@ def _bump(d: dict[str, int], k: str) -> None:
     d[k] = d.get(k, 0) + 1
 
 
-def validate_output(stdout: str, digest_text: str) -> ValidationResult:
+def validate_output(
+    stdout: str,
+    valid_citations: Iterable[str] | str,
+) -> ValidationResult:
+    """Validate LLM stdout against the set of citation tokens it was given.
+
+    `valid_citations` accepts either an iterable of exact tokens (preferred) or
+    the legacy `digest_text` string (substring fallback for backwards-compat
+    with older callers and tests). When a string is passed, the substring path
+    is used and Windows session-path bullets may be dropped due to JSON
+    escaping — pass an iterable to avoid this.
+    """
     matches = _FENCE_RE.findall(stdout)
     if not matches:
         snippet = (stdout or "")[:600].replace("\n", "\\n")
@@ -57,6 +73,15 @@ def validate_output(stdout: str, digest_text: str) -> ValidationResult:
     if not isinstance(bullets_in, list):
         raise PromptOutputInvalid("'bullets' is not a list")
 
+    if isinstance(valid_citations, str):
+        # Legacy substring path. Buggy for paths-with-backslashes; kept for
+        # callers that still pass digest_text directly.
+        digest_text = valid_citations
+        citation_set: set[str] | None = None
+    else:
+        digest_text = None
+        citation_set = set(valid_citations)
+
     kept: list[dict] = []
     dropped: dict[str, int] = {}
 
@@ -66,9 +91,18 @@ def validate_output(stdout: str, digest_text: str) -> ValidationResult:
             log.info("validate.drop_bullet", reason="schema_mismatch")
             continue
         citation = bullet.get("citation", "")
-        if not citation or citation not in digest_text:
+        if citation_set is not None:
+            citation_ok = bool(citation) and citation in citation_set
+        else:
+            citation_ok = bool(citation) and citation in (digest_text or "")
+        if not citation_ok:
             _bump(dropped, "no_citation")
-            log.info("validate.drop_bullet", reason="no_citation")
+            log.info(
+                "validate.drop_bullet",
+                reason="no_citation",
+                bullet_citation=citation[:200],
+                bullet_text_head=(bullet.get("text", "") or "")[:120],
+            )
             continue
         text = bullet.get("text", "")
         word_count = len(text.split())
@@ -81,3 +115,4 @@ def validate_output(stdout: str, digest_text: str) -> ValidationResult:
         dropped=dropped,
         prompt_version=payload.get("prompt_version"),
     )
+

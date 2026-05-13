@@ -85,3 +85,47 @@ def test_non_dict_bullet_dropped_as_schema_mismatch():
     result = validate_output(stdout, "[PR 1]")
     assert len(result.bullets) == 1
     assert result.dropped.get("schema_mismatch") == 1
+
+
+def test_keeps_bullet_with_valid_citation_via_set():
+    """Pass an explicit set[str] of valid tokens — the preferred shape."""
+    stdout = _fence(
+        '{"bullets":[{"text":"merged refactor","citation":"[PR 12345]"}]}'
+    )
+    result = validate_output(stdout, {"[PR 12345]", "[PR 99]"})
+    assert len(result.bullets) == 1
+
+
+def test_set_path_rejects_unknown_citation():
+    stdout = _fence('{"bullets":[{"text":"x","citation":"[PR 999]"}]}')
+    result = validate_output(stdout, {"[PR 12345]"})
+    assert result.dropped.get("no_citation") == 1
+
+
+def test_windows_path_session_citation_passes_via_set():
+    r"""Regression: digest_text JSON-escapes `\` to `\\`, so substring match
+    drops Windows-path session bullets. The set[str] path is exact-token
+    match and must keep them.
+    """
+    win_path = r"C:\Users\mihirheda\source\repos\ifs"
+    citation = f"[session: {win_path}]"
+    # LLM produces single-backslash form after JSON decode
+    stdout = _fence(
+        '{"bullets":[{"text":"investigated icm","citation":"'
+        + citation.replace("\\", "\\\\")  # re-encode for the JSON literal
+        + '"}]}'
+    )
+    # set-membership form: must keep
+    result_set = validate_output(stdout, {citation})
+    assert len(result_set.bullets) == 1, (
+        "set form must keep windows-path session citation"
+    )
+    # legacy substring-on-digest form: documents the pre-fix bug — digest_text
+    # is JSON-serialized so contains `\\`, single-backslash citation is not
+    # a substring.
+    import json
+    digest_text = json.dumps({"by_source": {"claude": [{"citation": citation}]}})
+    result_str = validate_output(stdout, digest_text)
+    assert len(result_str.bullets) == 0, (
+        "legacy substring path drops windows-path citations (the bug)"
+    )

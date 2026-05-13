@@ -41,8 +41,14 @@ def _digest_entry(item: ActivityItem) -> dict[str, Any]:
     }
 
 
-def build_prompt(filter_report: FilterReport) -> tuple[str, str]:
-    """Return (prompt_text, digest_text). digest_text is also embedded in prompt_text."""
+def build_prompt(filter_report: FilterReport) -> tuple[str, str, set[str]]:
+    """Return (prompt_text, digest_text, citation_set).
+
+    digest_text is also embedded in prompt_text and kept on the return for
+    backwards-compat with callers that log/inspect it. citation_set is the
+    canonical anti-hallucination check input — pass it to
+    `validate_output(stdout, citation_set)`.
+    """
     template = _load_template()
     digest_obj = {
         "date_kept_count": filter_report.kept_total,
@@ -53,4 +59,9 @@ def build_prompt(filter_report: FilterReport) -> tuple[str, str]:
     }
     digest_text = json.dumps(digest_obj, indent=2, ensure_ascii=False)
     prompt_text = template + "\n" + digest_text + "\n"
-    return prompt_text, digest_text
+    citation_set = {
+        entry["citation"]
+        for entries in digest_obj["by_source"].values()
+        for entry in entries
+    }
+    return prompt_text, digest_text, citation_set

@@ -111,6 +111,7 @@ def run_copilot(prompt: str, *, timeout_s: int = 180) -> str:
             rc=result.returncode,
             stdout_bytes=len(result.stdout or ""),
             stderr_bytes=len(result.stderr or ""),
+            stdout_head=(result.stdout or "")[:1200].replace("\n", "\\n"),
         )
 
         if result.returncode != 0:
