@@ -27,7 +27,13 @@ def _citation_for(item: ActivityItem) -> str:
     if item.kind == "work_item":
         return f"[WI {p.get('work_item_id', 'unknown')}]"
     if item.kind == "coding_session":
-        return f"[session: {p.get('project_path', 'unknown')}]"
+        # Normalize Windows backslashes to forward slashes so the citation
+        # token has no JSON-escape ambiguity. After normalization, the same
+        # literal string survives `json.dumps` -> `json.loads` round-trips
+        # unchanged, removing the entire bug class that 5fcc6a0 partially
+        # patched (BR-02 from 03-REVIEW.md).
+        path = str(p.get("project_path", "unknown")).replace("\\", "/")
+        return f"[session: {path}]"
     return f"[{item.kind}]"
 
 

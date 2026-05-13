@@ -129,3 +129,12 @@ def test_windows_path_session_citation_passes_via_set():
     assert len(result_str.bullets) == 0, (
         "legacy substring path drops windows-path citations (the bug)"
     )
+
+
+def test_close_fence_without_trailing_newline_parses(monkeypatch):
+    """BR-01: Copilot may emit `}` immediately followed by closing ```` fence
+    on the same line (no trailing `\n` before fence). Validator must accept it.
+    """
+    stdout = '```json\n{"bullets":[{"text":"x","citation":"[PR 1]"}]}```'
+    result = validate_output(stdout, {"[PR 1]"})
+    assert len(result.bullets) == 1

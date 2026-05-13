@@ -86,6 +86,7 @@ def run_copilot(prompt: str, *, timeout_s: int = 180) -> str:
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
+                errors="replace",
                 timeout=timeout_s,
                 shell=False,
                 check=False,

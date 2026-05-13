@@ -115,4 +115,42 @@ def test_build_prompt_citation_set_handles_windows_paths(
         dropped_layer1={"claude": {}},
     )
     _, _, citations = build_prompt(fr)
-    assert r"[session: C:\Users\mihirheda\source\repos\ifs]" in citations
+    # Post-BR-02 fix: backslashes are normalized to forward slashes so the
+    # citation token survives JSON round-trip without escape ambiguity.
+    assert "[session: C:/Users/mihirheda/source/repos/ifs]" in citations
+
+
+def test_session_citation_normalizes_backslashes_to_forward_slashes(
+    make_activity_item, make_fetch_result
+):
+    """BR-02: session citations strip JSON-escape ambiguity by using
+    forward slashes. The same literal must survive json.dumps -> json.loads
+    round-trip and then match the citation_set.
+    """
+    import json as _json
+
+    sess = make_activity_item(
+        "coding_session", "claude",
+        {
+            "prompt_count": 8,
+            "files_modified": ["a.py"],
+            "commands_run": [],
+            "project_path": r"C:\Users\mihirheda\source\repos\ifs",
+            "intent": "debug",
+        },
+    )
+    fr = FilterReport(
+        per_source={"claude": make_fetch_result("claude", [sess])},
+        dropped_layer1={"claude": {}},
+    )
+    _, digest_text, citations = build_prompt(fr)
+    expected = "[session: C:/Users/mihirheda/source/repos/ifs]"
+    assert expected in citations
+    # The JSON-encoded digest_text must contain the same forward-slash form
+    # (forward slashes are NOT JSON-escaped, so they survive round-trip
+    # unchanged — that's the whole point).
+    assert expected in digest_text
+    # Round-trip a hypothetical LLM response that echoes the digest's citation
+    fake_llm_payload = _json.dumps({"citation": expected})
+    assert _json.loads(fake_llm_payload)["citation"] == expected
+    assert _json.loads(fake_llm_payload)["citation"] in citations

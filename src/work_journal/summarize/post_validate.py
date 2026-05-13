@@ -20,7 +20,7 @@ from work_journal.obs import get_logger
 
 log = get_logger(__name__)
 
-_FENCE_RE = re.compile(r"```json\s*\n(.+?)\n```", re.DOTALL)
+_FENCE_RE = re.compile(r"```json\s*\n(.+?)\n?```", re.DOTALL)
 _WORD_CAP = 25
 
 
