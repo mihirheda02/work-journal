@@ -15,7 +15,8 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
  (completed 2026-05-08)
 - [x] **Phase 2: Sources** — Three v1 fetchers (ADO, Claude Code, Copilot CLI) yielding canonical ActivityItems. M365 sources (Teams, Outlook, Calendar) deferred to v2 — corp Graph-data auth blocked by admin-consent (see `phases/02-sources/02-CONTEXT.md` Pivot 2026-05-08).
  (completed 2026-05-09)
-- [x] **Phase 3: Filter + Summarize** — Outcomes-first inclusion bar (deterministic pre-filter + LLM prompt contract + post-validation) and dry-run preview (completed 2026-05-13)
+- [x] **Phase 3: Filter + Summarize** — Outcomes-first inclusion bar (deterministic pre-filter + LLM prompt contract + post-validation) and dry-run preview
+ (completed 2026-05-13)
 - [ ] **Phase 4: Orchestration + Catch-up** — Compose the daily pipeline with per-day windows, 7-day cap, idempotent re-runs, partial-progress watermarks
 - [ ] **Phase 5: Deployment + Polish** — Windows Task Scheduler registration (daily + weekly heartbeat), install/uninstall docs, journal viewer
 
@@ -87,7 +88,13 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   2. A simulated mid-window failure on day 3 of a 5-day catch-up leaves days 1-2 fully written and `last_successful_run` advanced through day 2; the next run resumes from day 3 without duplicating days 1-2
   3. Re-running for a date that already has a `## YYYY-MM-DD` header is a no-op (idempotent); the file is unchanged and exit is clean
   4. The time-window math (UTC internal, local-tz day partitioning) correctly assigns a 6:30am email to its local-tz calendar day across a DST boundary
-**Plans**: TBD
+**Plans**: 6 plans
+- [ ] 04-01-PLAN.md — tzlocal dep + Config.local_tz + doctor surface (D-05, D-06)
+- [ ] 04-02-PLAN.md — wire cfg.local_tz into dry-run + fetch (--tz fallback removal, D-07)
+- [ ] 04-03-PLAN.md — orchestrator.py: run_one_day + run_catchup + RunAborted (D-01..D-11; STATE-04, STATE-05)
+- [ ] 04-04-PLAN.md — cli/run.py composition root + argparse  subcommand (CLI-03, D-08)
+- [ ] 04-05-PLAN.md — orchestrator test suite covering 4 ROADMAP SCs + abort taxonomy + first-run path
+- [ ] 04-06-PLAN.md — phase wrap-up doc fixes (ROADMAP asyncio→sequential, STACK adds tzlocal)
 
 ### Phase 5: Deployment + Polish
 **Goal**: Make the daily run actually run. A PowerShell install script registers the Windows Scheduled Tasks (daily 5:30pm `work-journal run` plus a weekly heartbeat that alarms if `last_successful_run` is older than 7 days), with the right combination of `StartWhenAvailable`, `WakeToRun`, explicit `Start In` working directory, and user (not SYSTEM) context. The README documents bootstrap, install, and uninstall. A `show` CLI lets the user view a journal file from the terminal.
@@ -107,7 +114,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 | 1. Foundation | 7/7 | Complete    | 2026-05-08 |
 | 2. Sources | 0/8 | Not started | - |
 | 3. Filter + Summarize | 3/3 | Complete    | 2026-05-13 |
-| 4. Orchestration + Catch-up | 0/? | Not started | - |
+| 4. Orchestration + Catch-up | 0/6 | Not started | - |
 | 5. Deployment + Polish | 0/? | Not started | - |
 
 ## Coverage
