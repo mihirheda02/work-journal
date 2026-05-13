@@ -40,12 +40,12 @@ decisions:
   - Tests monkeypatch on cli.dry_run module (bound local), not registry / summarize modules — documented in test_dry_run_cli.py comment
 metrics:
   duration_min: 12
-  completed: 2026-05-10
-  tasks_completed: 3
-  tasks_pending: 1  # Task 4 = manual checkpoint, awaiting live smoke
-  tests_added: 8
-  full_suite: 224/224 passing
-  phase3_suite: 56/56 passing
+  completed: 2026-05-13
+  tasks_completed: 4
+  tasks_pending: 0
+  tests_added: 12
+  full_suite: 229/229 passing
+  phase3_suite: 60/60 passing
 ---
 
 # Phase 3 Plan 03: Dry-Run CLI Summary
@@ -106,7 +106,7 @@ load_dotenv_if_present()
 | 1 | cli/dry_run.py — pipeline orchestration + stdout print         | 549ba01 | All acceptance greps pass              |
 | 2 | Register `dry-run` subcommand in cli/__init__.py               | 81826c6 | --help / missing --date verified       |
 | 3 | Integration tests (test_dry_run_cli.py + test_e2e.py)          | b34a5ca | 8 tests, all green; full suite 224/224 |
-| 4 | Live Copilot CLI smoke (manual gate)                           | -       | **PENDING — checkpoint blocking**       |
+| 4 | Live Copilot CLI smoke (manual gate)                           | 5fcc6a0 | **PASSED 2026-05-13** — surfaced 2 real bugs in Plan 02 wiring; both fixed before approval |
 
 ## Test Coverage
 
@@ -133,19 +133,57 @@ load_dotenv_if_present()
 4. **Empty-day produces empty/near-empty entry without invoking Copilot** — `test_dry_run_empty_day_*` installs a sentinel that raises if Copilot is invoked.
 5. **Per-source status header with pre/post-filter counts** — `FilterReport.status_line()` (Plan 01) rendered by `render_body` (Plan 02), asserted in `test_e2e_kept_bullet_renders_to_stdout` ("ADO:" substring).
 
-## Live Smoke (Task 4)
+## Live Smoke (Task 4) — PASSED 2026-05-13
 
-**Status:** PENDING — manual checkpoint. Resume signal will populate the
-fields below.
+Three runs against real production data (Mihir's laptop, corp tenant, authenticated Copilot CLI 1.0.39).
 
-| Field                                | Value                                                       |
-|--------------------------------------|-------------------------------------------------------------|
-| Date used                            | _(awaiting live smoke)_                                     |
-| kept_count                           | _(awaiting live smoke)_                                     |
-| Bullets emitted                      | _(awaiting live smoke)_                                     |
-| Forbidden-phrase incidents           | _(awaiting live smoke)_                                     |
-| Hallucinated-citation drops observed | _(awaiting live smoke)_                                     |
-| Calibration notes for Phase 4        | _(any tuning to D-01 session floor or D-19 PR/WI thresholds)_ |
+| Field                                | Value                                                                                                  |
+|--------------------------------------|--------------------------------------------------------------------------------------------------------|
+| Dates exercised                      | 2026-05-07 (busy day, twice), 2026-05-03 (empty/weekend)                                               |
+| Status header (5/7)                  | `_ADO: 5→1 substantive \| Sessions: 112→7 substantive_` — pre-filter funnel observable                 |
+| Bullets emitted in journal (5/7)     | 4–5 bullets across two runs (LLM ordering varied; content stable: IcM 5168622, PR 15665285, agent eval review, work-journal init) |
+| Citations on every bullet            | YES — `[PR 15665285]`, `[session: C:\Users\mihirheda\source\repos\ifs]`, `[session: C:\Users\mihirheda\source\repos\work-journal]` |
+| Forbidden-phrase incidents           | 0 across all runs                                                                                       |
+| Hallucinated-citation drops observed | 0 once citation-set fix landed (4 false-positive drops on first run, all caused by validator bug — see below) |
+| Empty-day path (5/3)                 | `_(no substantive activity)_` printed, Copilot subprocess SKIPPED (verified by absence of `summarize.subprocess.start` log event) |
+| Journal-write check                  | `git status` after each run shows zero changes under `<OneDrive>/work-journal/` (only `.claude/` untracked) |
+| Exit codes                           | 0 on all three runs                                                                                     |
+| Logs                                 | `dry_run.invoked` → `harvest.source.{start,end}` → `filter.summary` → (`summarize.subprocess.{start,end}` \| `summarize.skipped`) → `dry_run.complete` — full chain observable in `%LOCALAPPDATA%/work-journal/work-journal/Logs/work-journal.log` |
+| Calibration notes for Phase 4        | None — D-01 substantive floor and D-19 PR-review/WI-comment thresholds are NOT the active filter; the dominant drop reasons are `outside_window` (sessions from other days in the same dir tree) and `no_vote` (PRs Mihir was reviewer-of-record on but did not actually vote/comment). Both are correct. No threshold tuning required. |
+
+### Real bugs surfaced and fixed during smoke
+
+**1. Copilot CLI 1.0.39 invocation contract (Plan 02 wrapper bug)**
+
+- **Symptom:** First smoke run returned `ERROR: copilot output invalid -- no fenced ```json block found in copilot stdout` with rc=0 and 2099 bytes of stdout.
+- **Root cause:** `copilot.py` wrapper passed `-p -` expecting Copilot CLI to read prompt from stdin. In Copilot CLI 1.0.39 `-p -` is interpreted as the literal prompt string `-` (an empty message); the agent then explores the cwd autonomously and never produces deterministic output. The 66KB prompt body never reached the model.
+- **Fix:** Switched wrapper to write prompt to `tempfile.mkstemp()` and pass `-p @<abs_path>`. Also added `--allow-all-tools` (per `copilot --help`: "required for non-interactive mode").
+- **Commit:** `4a26df1` (`fix(03-03): copilot CLI 1.0.39 needs @file prompt + --allow-all-tools`)
+- **Tests:** `test_copilot_subprocess.py` updated; 8 wrapper tests now verify `@file` argv shape, prompt-body write-through, and temp-file cleanup.
+
+**2. Citation-match must be set-membership, not substring on JSON-serialized digest (Plan 02 validator bug)**
+
+- **Symptom:** Second smoke run produced 5 well-formed bullets from the LLM but only 1 (the `[PR 15665285]` PR-review bullet) survived. The 4 dropped bullets all carried Windows session-path citations and were rejected with `reason="no_citation"`.
+- **Root cause:** `post_validate.validate_output` did `citation in digest_text`, where `digest_text` is the JSON-serialized prompt body. JSON encoding doubles backslashes — `digest_text` contains `\\Users\\...` while the LLM emits `\Users\...` after its own JSON decode. Substring of single-backslash inside double-backslash is always false. Hard false-negative for every Windows-path session.
+- **Fix:** `prompt.build_prompt` now returns a 3-tuple `(prompt_text, digest_text, citation_set)` where `citation_set` is the exact tokens generated at digest-build time (never JSON-encoded). `validate_output(stdout, citation_set)` does set-membership instead of substring.
+- **Commit:** `5fcc6a0` (`fix(03-03): citation match must be set-membership, not substring on JSON`)
+- **Tests:** 4 new in Plan 02 — including `test_windows_path_session_citation_passes_via_set` which proves the set form keeps the bullet AND documents that the legacy substring form drops it.
+
+### Diagnostic logging added during smoke (kept in code)
+
+- `summarize.subprocess.end` now emits `stdout_head` (first 1200 chars of LLM stdout)
+- `validate.drop_bullet` for `no_citation` now emits `bullet_citation` and `bullet_text_head`
+- `harvest.source.end` now emits `dropped_breakdown` (per-reason counts per source)
+
+These let the next failure be diagnosed from the log alone, without re-running through a debugger.
+
+### Observed source-level drop breakdown (5/7 run)
+
+| Source  | Raw | Kept | Drop reasons                                                  |
+|---------|-----|------|---------------------------------------------------------------|
+| ado     | 5   | 1    | `no_vote: 3` (PRs 15661549, 15657103, 15654772 — opened but no vote/comment), `wiql_no_results: 1` |
+| claude  | 33  | 4    | `outside_window: 29` (sessions from other days in same dir)   |
+| copilot | 77  | 3    | `outside_window: 66`, `missing_session_files: 8`              |
 
 ## Deviations from Plan
 
@@ -213,9 +251,14 @@ Files exist:
 - `tests/phase3/test_dry_run_cli.py` — FOUND
 - `tests/phase3/test_e2e.py` — FOUND
 
-Commits exist (worktree branch `worktree-agent-a81149c0507f5569b`):
+Commits exist on master:
 - `549ba01` feat(03-03): cli/dry_run.py — FOUND
 - `81826c6` feat(03-03): register dry-run subcommand — FOUND
 - `b34a5ca` test(03-03): integration + e2e tests — FOUND
+- `2e04172` docs(03-03): SUMMARY pre-checkpoint — FOUND
+- `4a26df1` fix(03-03): copilot CLI 1.0.39 wrapper bug — FOUND
+- `5fcc6a0` fix(03-03): citation set-membership — FOUND
 
-Tests: full project suite 224/224 passing; phase3 suite 56/56 passing.
+Tests: full project suite 229/229 passing; phase3 suite 60/60 passing.
+
+Live smoke: PASSED (3 runs against real corp tenant + Copilot CLI 1.0.39 + real ADO/Claude/Copilot session data).
