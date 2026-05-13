@@ -39,18 +39,18 @@
 
 ### Filter (Outcomes-First Inclusion Bar)
 
-- [ ] **FILT-01**: Layer-1 deterministic pre-filter drops: pure acknowledgments ("thanks", "ok", "+1"), automated/templated emails, declined/tentative meetings, drive-by PR approvals without comments, and abandoned sessions (no prompts authored)
-- [ ] **FILT-02**: Layer-2 LLM prompt forbids vague-collaboration verbs (e.g., "collaborated extensively", "drove alignment") via an explicit forbidden-phrase list
-- [ ] **FILT-03**: Layer-2 LLM prompt requires every output bullet to cite its source artifact (PR URL, email subject + date, work-item ID, meeting title, or session project path)
-- [ ] **FILT-04**: Post-validation pass scans LLM output and drops any bullet that lacks a citation
-- [ ] **FILT-05**: Empty-input days produce an empty (or near-empty) journal entry — the LLM is skipped entirely; no synthetic content is generated
+- [x] **FILT-01**: Layer-1 deterministic pre-filter drops: pure acknowledgments ("thanks", "ok", "+1"), automated/templated emails, declined/tentative meetings, drive-by PR approvals without comments, and abandoned sessions (no prompts authored)
+- [x] **FILT-02**: Layer-2 LLM prompt forbids vague-collaboration verbs (e.g., "collaborated extensively", "drove alignment") via an explicit forbidden-phrase list
+- [x] **FILT-03**: Layer-2 LLM prompt requires every output bullet to cite its source artifact (PR URL, email subject + date, work-item ID, meeting title, or session project path)
+- [x] **FILT-04**: Post-validation pass scans LLM output and drops any bullet that lacks a citation
+- [x] **FILT-05**: Empty-input days produce an empty (or near-empty) journal entry — the LLM is skipped entirely; no synthetic content is generated
 
 ### Summarization
 
-- [ ] **SUMM-01**: Summarization invokes the GitHub Copilot CLI as a subprocess: `copilot -p <prompt>` with `--no-ask-user`, explicit UTF-8 encoding, `NO_COLOR=1`, `DEVNULL` stdin, and a hard timeout
-- [ ] **SUMM-02**: ANSI codes and progress banners are stripped from captured output before parsing
-- [ ] **SUMM-03**: Each daily entry includes a per-source status header (e.g., "Teams: 12 messages → 3 substantive"; "ADO: 2 PRs authored, 4 reviewed → 2 substantive")
-- [ ] **SUMM-04**: A `dry-run --date YYYY-MM-DD` CLI command produces the summary to stdout without writing to the journal — for calibration
+- [x] **SUMM-01**: Summarization invokes the GitHub Copilot CLI as a subprocess: `copilot -p <prompt>` with `--no-ask-user`, explicit UTF-8 encoding, `NO_COLOR=1`, `DEVNULL` stdin, and a hard timeout
+- [x] **SUMM-02**: ANSI codes and progress banners are stripped from captured output before parsing
+- [x] **SUMM-03**: Each daily entry includes a per-source status header (e.g., "Teams: 12 messages → 3 substantive"; "ADO: 2 PRs authored, 4 reviewed → 2 substantive")
+- [x] **SUMM-04**: A `dry-run --date YYYY-MM-DD` CLI command produces the summary to stdout without writing to the journal — for calibration
 
 ### Journal Storage (Atomic Append)
 
@@ -83,7 +83,7 @@
 - [x] **CLI-01**: `work-journal bootstrap` — borrows tokens from `az` for Graph + ADO, validates both with probe calls, caches Notes-to-Self chatId (best-effort; skips gracefully if `Chat.ReadWrite` not granted), writes initial state. *(REVISED 2026-05-08: original spec called for "interactive Entra device-code flow"; corp CA blocked it. See `phases/01-foundation/01-CONTEXT.md` Pivot section.)*
 - [x] **CLI-02**: `work-journal doctor` — checks token cache, OneDrive path, Copilot CLI availability, and prints a health report
 - [ ] **CLI-03**: `work-journal run` — the daily-run entrypoint; what Task Scheduler invokes
-- [ ] **CLI-04**: `work-journal dry-run --date YYYY-MM-DD` — runs the full pipeline for a specific day, prints the summary, does NOT write to the journal
+- [x] **CLI-04**: `work-journal dry-run --date YYYY-MM-DD` — runs the full pipeline for a specific day, prints the summary, does NOT write to the journal
 - [ ] **CLI-05**: `work-journal show [YYYY-MM]` — prints a journal file (current month if argument omitted)
 
 ### Deployment
@@ -154,15 +154,15 @@ Deferred — acknowledged but not in current roadmap.
 | SESS-03 | Phase 2 | Pending |
 | SESS-04 | Phase 2 | Pending |
 | SESS-05 | Phase 2 | Pending |
-| FILT-01 | Phase 3 | Pending |
-| FILT-02 | Phase 3 | Pending |
-| FILT-03 | Phase 3 | Pending |
-| FILT-04 | Phase 3 | Pending |
-| FILT-05 | Phase 3 | Pending |
-| SUMM-01 | Phase 3 | Pending |
-| SUMM-02 | Phase 3 | Pending |
-| SUMM-03 | Phase 3 | Pending |
-| SUMM-04 | Phase 3 | Pending |
+| FILT-01 | Phase 3 | Complete |
+| FILT-02 | Phase 3 | Complete |
+| FILT-03 | Phase 3 | Complete |
+| FILT-04 | Phase 3 | Complete |
+| FILT-05 | Phase 3 | Complete |
+| SUMM-01 | Phase 3 | Complete |
+| SUMM-02 | Phase 3 | Complete |
+| SUMM-03 | Phase 3 | Complete |
+| SUMM-04 | Phase 3 | Complete |
 | JOUR-01 | Phase 1 | Complete |
 | JOUR-02 | Phase 1 | Complete |
 | JOUR-03 | Phase 1 | Complete |
@@ -183,7 +183,7 @@ Deferred — acknowledged but not in current roadmap.
 | CLI-01 | Phase 1 | Complete |
 | CLI-02 | Phase 1 | Complete |
 | CLI-03 | Phase 4 | Pending |
-| CLI-04 | Phase 3 | Pending |
+| CLI-04 | Phase 3 | Complete |
 | CLI-05 | Phase 5 | Pending |
 | DEPLOY-01 | Phase 1 | Complete |
 | DEPLOY-02 | Phase 5 | Pending |
