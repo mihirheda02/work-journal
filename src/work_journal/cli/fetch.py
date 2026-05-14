@@ -120,8 +120,16 @@ def cmd_fetch(
             )
             return 1
     else:
-        local_tz_name = getattr(cfg, "local_tz", None)
-        local_tz = ZoneInfo(local_tz_name) if local_tz_name else ZoneInfo("UTC")
+        # Phase 4 Plan 01: cfg.local_tz is now a ZoneInfo (resolved at Config.from_env
+        # via tzlocal). Tolerate the legacy contract (None or str) defensively until
+        # Plan 02 cleans up callers.
+        cfg_tz = getattr(cfg, "local_tz", None)
+        if isinstance(cfg_tz, ZoneInfo):
+            local_tz = cfg_tz
+        elif isinstance(cfg_tz, str) and cfg_tz:
+            local_tz = ZoneInfo(cfg_tz)
+        else:
+            local_tz = ZoneInfo("UTC")
     try:
         if date_str:
             window = _parse_date_window(date_str, local_tz)
