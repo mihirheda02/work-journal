@@ -300,3 +300,99 @@ def test_heartbeat_stale_returns_3(tmp_state_dir: Path, monkeypatch):
 
     rc = main(["heartbeat"])
     assert rc == EXIT_HEARTBEAT_STALE == 3
+
+
+# ---- `work-journal run` (CLI-03 / Phase 4 Plan 04) ----
+
+
+def _stub_run_environment(monkeypatch, tmp_state_dir, *, run_catchup_impl):
+    """Helper: monkeypatch the run.py composition root with stubs.
+
+    `run_catchup_impl` is a callable matching `run_catchup`'s keyword-only
+    signature; it MAY raise (AuthExpired, RunAborted, etc.) to exercise
+    the abort/auth paths.
+    """
+    from zoneinfo import ZoneInfo
+
+    monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "myorg")
+    monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("UTC"))
+    # Stub source construction so we don't touch real adapters.
+    monkeypatch.setattr(
+        "work_journal.cli.run.build_sources", lambda cfg: {"_stub": object()}
+    )
+    monkeypatch.setattr(
+        "work_journal.cli.run.run_catchup", run_catchup_impl
+    )
+    # Stub _safe_notify so the top-level handler doesn't try real network on
+    # the abort/auth paths.
+    monkeypatch.setattr("work_journal.cli._safe_notify", lambda e, r: None)
+
+
+def test_run_success_path_returns_0(tmp_state_dir: Path, monkeypatch):
+    """Test 1: success path -- run_catchup returns RunResult, cmd_run returns 0."""
+    from work_journal.orchestrator import RunResult
+
+    def fake_catchup(**kwargs):
+        return RunResult(
+            run_id=kwargs["run_id"],
+            days_processed=[],
+            aborted=False,
+            last_completed_day=None,
+        )
+
+    _stub_run_environment(monkeypatch, tmp_state_dir, run_catchup_impl=fake_catchup)
+
+    rc = main(["run"])
+    assert rc == 0
+
+
+def test_run_aborted_path_returns_1(tmp_state_dir: Path, monkeypatch, capsys):
+    """Test 2: RunAborted propagates, top-level handler maps to exit 1 + ERROR: stderr."""
+    from datetime import date
+
+    from work_journal.exceptions import RunAborted
+
+    def fake_catchup(**kwargs):
+        raise RunAborted(
+            cause=RuntimeError("copilot died"),
+            last_completed_day=None,
+            next_day_to_retry=date(2026, 5, 13),
+        )
+
+    _stub_run_environment(monkeypatch, tmp_state_dir, run_catchup_impl=fake_catchup)
+
+    rc = main(["run"])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "ERROR:" in err
+
+
+def test_run_auth_expired_returns_2(tmp_state_dir: Path, monkeypatch):
+    """Test 3: AuthExpired propagates, top-level handler maps to EXIT_AUTH_EXPIRED (2)."""
+
+    def fake_catchup(**kwargs):
+        raise AuthExpired("token expired")
+
+    _stub_run_environment(monkeypatch, tmp_state_dir, run_catchup_impl=fake_catchup)
+
+    rc = main(["run"])
+    assert rc == EXIT_AUTH_EXPIRED == 2
+
+
+def test_run_config_error_returns_1(tmp_state_dir: Path, monkeypatch, capsys):
+    """Test 4: ConfigError caught in cmd_run, prints ERROR: config -- to stderr, returns 1."""
+    from work_journal.config import ConfigError
+
+    # Don't set WORK_JOURNAL_ADO_ORG so Config.from_env naturally raises;
+    # but be explicit by monkeypatching to make the test independent of env.
+    monkeypatch.delenv("WORK_JOURNAL_ADO_ORG", raising=False)
+
+    def boom(env=None):
+        raise ConfigError("missing WORK_JOURNAL_ADO_ORG")
+
+    monkeypatch.setattr("work_journal.cli.run.Config.from_env", boom)
+
+    rc = main(["run"])
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "ERROR: config --" in err
