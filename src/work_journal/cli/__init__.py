@@ -117,6 +117,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    # `run` is the daily catch-up entrypoint (CLI-03 / Phase 4). Bare
+    # subcommand, no flags per D-08 — Task Scheduler invokes it as-is.
+    sub.add_parser(
+        "run",
+        help=(
+            "Daily catch-up: harvest -> filter -> summarize -> append for "
+            "each day since last successful run (up to 7)."
+        ),
+    )
+
     return p
 
 
@@ -181,6 +191,10 @@ def main(argv: list[str] | None = None) -> int:
                 date_str=args.date,
                 tz_arg=args.tz,
             )
+        if args.cmd == "run":
+            from work_journal.cli.run import cmd_run
+
+            return cmd_run(run_id=run_id)
     except AuthExpired as e:
         log.error("cli.auth_expired", error=str(e))
         _safe_notify(e, run_id)
