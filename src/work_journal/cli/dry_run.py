@@ -51,7 +51,8 @@ def cmd_dry_run(
         print(f"ERROR: config -- {e}", file=sys.stderr)
         return 1
 
-    # Timezone resolution: --tz > UTC (cfg.local_tz wired in Phase 4).
+    # Timezone resolution (Phase 4 / D-07): --tz arg wins; otherwise cfg.local_tz
+    # (always populated by Config.from_env via tzlocal — Plan 01).
     if tz_arg:
         try:
             local_tz = ZoneInfo(tz_arg)
@@ -63,7 +64,7 @@ def cmd_dry_run(
             )
             return 1
     else:
-        local_tz = ZoneInfo("UTC")
+        local_tz = cfg.local_tz
 
     try:
         window = _parse_date_window(date_str, local_tz)
