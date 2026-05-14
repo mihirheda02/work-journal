@@ -94,7 +94,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - [x] 04-03-PLAN.md — orchestrator.py: run_one_day + run_catchup + RunAborted (D-01..D-11; STATE-04, STATE-05)
 - [x] 04-04-PLAN.md — cli/run.py composition root + argparse  subcommand (CLI-03, D-08)
 - [ ] 04-05-PLAN.md — orchestrator test suite covering 4 ROADMAP SCs + abort taxonomy + first-run path
-- [ ] 04-06-PLAN.md — phase wrap-up doc fixes (ROADMAP asyncio→sequential, STACK adds tzlocal)
+- [x] 04-06-PLAN.md — phase wrap-up doc fixes (ROADMAP asyncio→sequential, STACK adds tzlocal)
 
 ### Phase 5: Deployment + Polish
 **Goal**: Make the daily run actually run. A PowerShell install script registers the Windows Scheduled Tasks (daily 5:30pm `work-journal run` plus a weekly heartbeat that alarms if `last_successful_run` is older than 7 days), with the right combination of `StartWhenAvailable`, `WakeToRun`, explicit `Start In` working directory, and user (not SYSTEM) context. The README documents bootstrap, install, and uninstall. A `show` CLI lets the user view a journal file from the terminal.
