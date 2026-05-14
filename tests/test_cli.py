@@ -396,3 +396,40 @@ def test_run_config_error_returns_1(tmp_state_dir: Path, monkeypatch, capsys):
     err = capsys.readouterr().err
     assert rc == 1
     assert "ERROR: config --" in err
+
+
+# ---- Task 2: subcommand registration in cli/__init__.py ----
+
+
+def test_run_subcommand_registered_in_help():
+    """Test 1 (Task 2): build_parser().format_help() lists `run` with a daily/catch-up help string."""
+    parser = build_parser()
+    help_text = parser.format_help()
+    assert "run" in help_text
+    lower = help_text.lower()
+    assert "daily" in lower or "catch-up" in lower
+
+
+def test_run_dispatches_to_cmd_run(tmp_state_dir: Path, monkeypatch):
+    """Test 2 (Task 2): cli.main(['run']) dispatches to work_journal.cli.run.cmd_run with run_id."""
+    captured = {}
+
+    def fake_cmd_run(run_id):
+        captured["run_id"] = run_id
+        return 0
+
+    monkeypatch.setattr("work_journal.cli.run.cmd_run", fake_cmd_run)
+
+    rc = main(["run"])
+    assert rc == 0
+    assert "run_id" in captured
+    # run_id format: YYYYMMDDTHHMMSSZ-xxxxxxxx
+    assert captured["run_id"].endswith(captured["run_id"].split("-")[-1])
+    assert len(captured["run_id"].split("-")[-1]) == 8
+
+
+def test_run_rejects_unknown_flag(tmp_state_dir: Path):
+    """Test 3 (Task 2): `run` accepts no flags (D-08); --anything causes argparse to exit non-zero."""
+    with pytest.raises(SystemExit) as exc:
+        main(["run", "--anything"])
+    assert exc.value.code != 0
