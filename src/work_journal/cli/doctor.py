@@ -53,6 +53,15 @@ def _check_onedrive() -> str:
     return f"resolved: {root}"
 
 
+def _check_local_tz(cfg: Config) -> str:
+    """D-06: surface the resolved IANA tz name so the user can verify before
+    Phase 4 catch-up logic uses it for per-day partitioning.
+
+    `cfg.local_tz` is a `ZoneInfo` whose `str()` repr is the IANA key.
+    """
+    return str(cfg.local_tz)
+
+
 def _check_copilot_cli() -> str:
     path = shutil.which("copilot")
     if not path:
@@ -88,6 +97,7 @@ def cmd_doctor(
     results = [
         _check("token_cache", lambda: _check_token_cache(cfg)),
         _check("onedrive", _check_onedrive),
+        _check("local_tz", lambda: _check_local_tz(cfg)),
         _check("copilot_cli", _check_copilot_cli),
         _check("state", _check_state),
         _check("last_run_age", _check_last_run_age),

@@ -206,6 +206,67 @@ def test_doctor_d06_distinction_in_human_output(
     assert "forever" in out.lower()
 
 
+# ---- Doctor local_tz check (Phase 4 Plan 01 / D-06) ----
+
+
+def test_doctor_local_tz_check_ok(
+    tmp_state_dir: Path, fake_onedrive: Path, monkeypatch, capsys
+):
+    """D-06: doctor surfaces resolved local_tz IANA name in text + JSON output."""
+    from zoneinfo import ZoneInfo
+
+    monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "o")
+    monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("America/Los_Angeles"))
+    monkeypatch.setattr(
+        "work_journal.cli.doctor.auth.get_token", lambda resource: "tok"
+    )
+    monkeypatch.setattr(
+        "work_journal.cli.doctor.shutil.which", lambda name: "/copilot"
+    )
+
+    # Text mode
+    rc = main(["doctor"])
+    out = capsys.readouterr().out
+    assert "local_tz" in out
+    assert "America/Los_Angeles" in out
+    assert rc == 0
+
+    # JSON mode
+    rc = main(["doctor", "--json"])
+    out = capsys.readouterr().out
+    payload = json.loads(out[out.find("{"):])
+    tz_check = next((c for c in payload["checks"] if c["check"] == "local_tz"), None)
+    assert tz_check is not None
+    assert tz_check["status"] == "ok"
+    assert "America/Los_Angeles" in tz_check["detail"]
+    assert rc == 0
+
+
+def test_doctor_local_tz_failure_surfaces_remediation(
+    tmp_state_dir: Path, fake_onedrive: Path, monkeypatch, capsys
+):
+    """D-06: when tzlocal fails, doctor exits non-zero AND mentions tzlocal in remediation."""
+    from zoneinfo import ZoneInfoNotFoundError
+
+    monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "o")
+
+    def boom():
+        raise ZoneInfoNotFoundError("no tz")
+
+    monkeypatch.setattr("tzlocal.get_localzone", boom)
+    monkeypatch.setattr(
+        "work_journal.cli.doctor.auth.get_token", lambda resource: "tok"
+    )
+    monkeypatch.setattr(
+        "work_journal.cli.doctor.shutil.which", lambda name: "/copilot"
+    )
+
+    rc = main(["doctor"])
+    out = capsys.readouterr().out
+    assert rc != 0
+    assert "tzlocal" in out
+
+
 # ---- Heartbeat (NOTIF-03 / D-07) ----
 
 
