@@ -25,6 +25,7 @@ For a single-user, daily, headless Windows pipeline, the right stack is **delibe
 | `tenacity` | **9.1.4** (Feb 7, 2026) | Application-level retry (429, 5xx, network) | Decorator-based retry-with-backoff is far cleaner than hand-rolled loops. Pair with `Retry-After` header parsing for Graph throttling. |
 | `structlog` | **25.5.0** (Oct 27, 2025) | Structured logging for a daily job | Daily unattended jobs *must* produce machine-greppable logs. `structlog` with a JSON renderer to a rotating file gives you "what failed at 17:31 yesterday" answers in seconds. Plain stdlib `logging` is acceptable but weaker. |
 | `platformdirs` | **4.9.6** (Apr 9, 2026) | Resolve `%APPDATA%/work-journal/` correctly | Returns `user_data_dir("work-journal")` and `user_log_dir("work-journal")` — the right Windows paths without hardcoding. Successor to the unmaintained `appdirs`. |
+| `tzlocal` | **>=5.2** | Auto-detect Windows IANA timezone name for local-tz day partitioning | Hand-rolling Windows-registry → IANA mapping is brittle (hand-maintained CLDR table that rots when MS adds zones); `tzlocal` is the canonical solution. Per Phase 4 D-05. |
 | GitHub Copilot CLI | latest (system-installed) | Summarization engine | Already licensed, no API key. Invoked via `subprocess.run(["copilot", "-p", prompt, "--no-ask-user", ...])`. |
 
 ### Supporting Libraries
