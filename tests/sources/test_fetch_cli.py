@@ -245,3 +245,29 @@ def test_fetch_tz_flag_ignored_with_explicit_start_end(tmp_path, monkeypatch, ca
     # Window comes from --start/--end as-is (UTC), not shifted by --tz.
     assert payload["window"]["start_utc"] == "2026-05-08T00:00:00+00:00"
     assert payload["window"]["end_utc"] == "2026-05-09T00:00:00+00:00"
+
+
+# --- D-07: --tz omitted => cfg.local_tz wins (Phase 4 Plan 02) ---------------
+
+
+def test_fetch_no_tz_flag_uses_cfg_local_tz(tmp_path, monkeypatch, capsys):
+    """D-07: When --tz is omitted, cfg.local_tz determines the local-day window."""
+    from zoneinfo import ZoneInfo
+
+    from work_journal.cli import main
+    from work_journal.cli import fetch as fetch_mod
+
+    _set_min_env(monkeypatch, tmp_path)
+    monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("America/Los_Angeles"))
+    monkeypatch.setattr(
+        fetch_mod,
+        "build_source",
+        lambda name, cfg: _StubSource(name=name, result=_make_result("ado", "ok", [])),
+    )
+    rc = main(["fetch", "ado", "--date", "2026-05-08", "--json"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out[out.index("{"):])
+    # 2026-05-08 in PDT (UTC-7) => 07:00Z; identical to the explicit --tz case.
+    assert payload["window"]["start_utc"] == "2026-05-08T07:00:00+00:00"
+    assert payload["window"]["end_utc"] == "2026-05-09T07:00:00+00:00"

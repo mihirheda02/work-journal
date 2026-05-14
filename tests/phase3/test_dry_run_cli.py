@@ -98,3 +98,70 @@ def test_dry_run_missing_date_argparse_error(capsys):
     with pytest.raises(SystemExit) as excinfo:
         main(["dry-run"])
     assert excinfo.value.code != 0
+
+
+# --- D-07: --tz omitted => cfg.local_tz wins (Phase 4 Plan 02) ---------------
+
+
+def test_dry_run_no_tz_flag_uses_cfg_local_tz(tmp_path, monkeypatch, caplog):
+    """D-07: When --tz is omitted, cfg.local_tz is the source of truth (no UTC fallback)."""
+    from zoneinfo import ZoneInfo
+
+    from work_journal.cli import dry_run as dry_mod
+    from work_journal.cli import main
+
+    _set_min_env(monkeypatch, tmp_path)
+    # Force tzlocal to return PDT so Config.from_env populates cfg.local_tz with it.
+    monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("America/Los_Angeles"))
+
+    monkeypatch.setattr(
+        dry_mod, "build_source",
+        lambda name, cfg: _StubSource(name=name, result=_empty_result(name)),
+    )
+
+    # Capture the local_tz that _parse_date_window receives.
+    captured: dict = {}
+    real_pdw = dry_mod._parse_date_window
+
+    def _spy(date_str, local_tz):
+        captured["local_tz"] = local_tz
+        return real_pdw(date_str, local_tz)
+
+    monkeypatch.setattr(dry_mod, "_parse_date_window", _spy)
+
+    rc = main(["dry-run", "--date", "2026-03-15"])
+    assert rc == 0
+    assert captured["local_tz"] == ZoneInfo("America/Los_Angeles")
+    # 2026-03-15 in PDT (UTC-7) => local midnight is 07:00 UTC.
+    window = real_pdw("2026-03-15", captured["local_tz"])
+    assert window[0].isoformat() == "2026-03-15T07:00:00+00:00"
+    assert window[1].isoformat() == "2026-03-16T07:00:00+00:00"
+
+
+def test_dry_run_explicit_tz_overrides_cfg_local_tz(tmp_path, monkeypatch):
+    """Precedence preserved: --tz UTC wins even when cfg.local_tz is PDT."""
+    from zoneinfo import ZoneInfo
+
+    from work_journal.cli import dry_run as dry_mod
+    from work_journal.cli import main
+
+    _set_min_env(monkeypatch, tmp_path)
+    monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("America/Los_Angeles"))
+
+    monkeypatch.setattr(
+        dry_mod, "build_source",
+        lambda name, cfg: _StubSource(name=name, result=_empty_result(name)),
+    )
+
+    captured: dict = {}
+    real_pdw = dry_mod._parse_date_window
+
+    def _spy(date_str, local_tz):
+        captured["local_tz"] = local_tz
+        return real_pdw(date_str, local_tz)
+
+    monkeypatch.setattr(dry_mod, "_parse_date_window", _spy)
+
+    rc = main(["dry-run", "--date", "2026-03-15", "--tz", "UTC"])
+    assert rc == 0
+    assert captured["local_tz"] == ZoneInfo("UTC")
