@@ -92,7 +92,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - [x] 04-01-PLAN.md — tzlocal dep + Config.local_tz + doctor surface (D-05, D-06)
 - [x] 04-02-PLAN.md — wire cfg.local_tz into dry-run + fetch (--tz fallback removal, D-07)
 - [x] 04-03-PLAN.md — orchestrator.py: run_one_day + run_catchup + RunAborted (D-01..D-11; STATE-04, STATE-05)
-- [ ] 04-04-PLAN.md — cli/run.py composition root + argparse  subcommand (CLI-03, D-08)
+- [x] 04-04-PLAN.md — cli/run.py composition root + argparse  subcommand (CLI-03, D-08)
 - [ ] 04-05-PLAN.md — orchestrator test suite covering 4 ROADMAP SCs + abort taxonomy + first-run path
 - [ ] 04-06-PLAN.md — phase wrap-up doc fixes (ROADMAP asyncio→sequential, STACK adds tzlocal)
 
