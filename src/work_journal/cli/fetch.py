@@ -4,9 +4,8 @@ Per .planning/phases/02-sources/02-CONTEXT.md Pivot 2026-05-08, `<source>`
 accepts ado | claude | copilot only. M365 sources are v2-deferred.
 
 Window computation: `--date YYYY-MM-DD` shorthand uses local-tz day partition
-(falls back to UTC when `cfg.local_tz` is absent — Phase 2 Config doesn't yet
-carry it; Phase 4 orchestrator will). `--start ISO --end ISO` overrides for
-ad-hoc queries; both must be tz-aware.
+via `cfg.local_tz` (resolved at `Config.from_env` by tzlocal — Phase 4 Plan 01).
+`--start ISO --end ISO` overrides for ad-hoc queries; both must be tz-aware.
 
 Exit codes:
   0  fetch_status='ok' (even if kept_count=0 — light day is valid per
@@ -108,7 +107,7 @@ def cmd_fetch(
         return 1
 
     # Window: --date takes precedence; else --start/--end pair; else today's local day.
-    # Timezone resolution for --date: --tz > cfg.local_tz (Phase 4) > UTC fallback.
+    # Timezone resolution for --date: --tz > cfg.local_tz (D-07).
     # --tz is ignored when --start/--end are used (those carry their own tz).
     if tz_arg:
         try:
@@ -120,16 +119,7 @@ def cmd_fetch(
             )
             return 1
     else:
-        # Phase 4 Plan 01: cfg.local_tz is now a ZoneInfo (resolved at Config.from_env
-        # via tzlocal). Tolerate the legacy contract (None or str) defensively until
-        # Plan 02 cleans up callers.
-        cfg_tz = getattr(cfg, "local_tz", None)
-        if isinstance(cfg_tz, ZoneInfo):
-            local_tz = cfg_tz
-        elif isinstance(cfg_tz, str) and cfg_tz:
-            local_tz = ZoneInfo(cfg_tz)
-        else:
-            local_tz = ZoneInfo("UTC")
+        local_tz = cfg.local_tz
     try:
         if date_str:
             window = _parse_date_window(date_str, local_tz)
