@@ -18,7 +18,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - [x] **Phase 3: Filter + Summarize** — Outcomes-first inclusion bar (deterministic pre-filter + LLM prompt contract + post-validation) and dry-run preview
  (completed 2026-05-13)
 - [ ] **Phase 4: Orchestration + Catch-up** — Compose the daily pipeline with per-day windows, 7-day cap, idempotent re-runs, partial-progress watermarks
-- [ ] **Phase 5: Deployment + Polish** — Windows Task Scheduler registration (daily + weekly heartbeat), install/uninstall docs, journal viewer
+- [x] **Phase 5: Deployment + Polish** — Windows Task Scheduler registration (daily + weekly heartbeat), install/uninstall docs, journal viewer (completed 2026-05-15)
 
 ## Phase Details
 
@@ -106,11 +106,11 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   3. User can follow the README from a clean checkout to: install, run `work-journal bootstrap`, see the first dry-run preview, register the scheduled tasks, and confirm the next day's automated run produced an entry
   4. User can run `work-journal show` to print the current month's journal (or `work-journal show YYYY-MM` for a specific month) to stdout
 **Plans**: 5 plans
-- [ ] 05-01-PLAN.md — cli/show.py + tests (CLI-05)
-- [ ] 05-02-PLAN.md — PowerShell wrapper templates (run-daily, run-heartbeat) + Pester smoke (DEPLOY-02/03)
-- [ ] 05-03-PLAN.md — scripts/install.ps1 (doctor → bootstrap routing → dry-run → BurntToast → render wrappers → register 2 tasks) (DEPLOY-02/03)
-- [ ] 05-04-PLAN.md — scripts/uninstall.ps1 + Pester smoke (DEPLOY-02)
-- [ ] 05-05-PLAN.md — README rewrite: 7-section doc per RESEARCH §7 (DEPLOY-04)
+- [x] 05-01-PLAN.md — cli/show.py + tests (CLI-05)
+- [x] 05-02-PLAN.md — PowerShell wrapper templates (run-daily, run-heartbeat) + Pester smoke (DEPLOY-02/03)
+- [x] 05-03-PLAN.md — scripts/install.ps1 (doctor → bootstrap routing → dry-run → BurntToast → render wrappers → register 2 tasks) (DEPLOY-02/03)
+- [x] 05-04-PLAN.md — scripts/uninstall.ps1 + Pester smoke (DEPLOY-02)
+- [x] 05-05-PLAN.md — README rewrite: 7-section doc per RESEARCH §7 (DEPLOY-04)
 
 ## Progress
 
@@ -120,7 +120,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 | 2. Sources | 0/8 | Not started | - |
 | 3. Filter + Summarize | 3/3 | Complete    | 2026-05-13 |
 | 4. Orchestration + Catch-up | 0/6 | Not started | - |
-| 5. Deployment + Polish | 0/5 | Not started | - |
+| 5. Deployment + Polish | 5/5 | Complete   | 2026-05-15 |
 
 ## Coverage
 
