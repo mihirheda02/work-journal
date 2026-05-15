@@ -11,3 +11,10 @@ build/
 .env
 .coverage
 htmlcov/
+
+# Install-time generated wrappers (rendered from .template by scripts/install.ps1)
+scripts/run-daily.ps1
+scripts/run-heartbeat.ps1
+
+# Local backups (e.g., state.json.bak from manual UAT)
+*.bak
