@@ -36,12 +36,6 @@ Plan's 22-pattern regex contract: **PASS** (verify run via `scripts/.verify-inst
 | 1 | auto | complete | install.ps1 written + structural verify pass + committed (`e19dbc3`) |
 | 2 | checkpoint:human-verify | **awaiting UAT** | 9-step manual UAT on Mihir's laptop required — see PLAN `<how-to-verify>` |
 
-## Commits
-
-- `e19dbc3` — feat(05-03): add scripts/install.ps1 11-step idempotent installer (DEPLOY-02/03)
-- `b38a62c` — docs(05-03): SUMMARY for install.ps1 plan
-- `c507af9` — fix(05-03): add work_journal/__main__.py (UAT iteration #1)
-
 ## UAT iterations
 
 ### Iteration #1 (2026-05-15) — FAILED at step 1, install.ps1 step 2
@@ -57,6 +51,62 @@ Plan's 22-pattern regex contract: **PASS** (verify run via `scripts/.verify-inst
 **Re-test on orchestrator side:**
 - `.venv/Scripts/python.exe -m work_journal --version` → `0.1.0` (exit 0)
 - Full pytest suite: 262/262 passing
+
+### Iteration #2 (2026-05-15) — FAILED at install.ps1 step 3
+
+`Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force` errored with "No match was found for the specified search criteria for the provider 'NuGet'". PowerShell 7+ ships with NuGet pre-bundled in PackageManagement; corp networks also commonly block oneget.azureedge.net (the bootstrap source).
+
+**Fix:** `e8977b5` — wrap install in `Get-PackageProvider -ListAvailable` presence check; only install when missing.
+
+### Iteration #3 (2026-05-15) — FAILED at install.ps1 step 5
+
+`ConvertFrom-Json` choked on doctor's first stdout line ("Unexpected character T at position 10"). Phase 1's structured logger writes the `cli.invoked` INFO line to stdout BEFORE the JSON body when `--json` is requested.
+
+**Fix:** `23ab7da` — `Invoke-DoctorJson` helper isolates JSON by finding the first line beginning with `{` and parsing from there. Applied to both initial doctor call and the post-bootstrap re-check.
+
+**Long-term TODO (deferred):** suppress non-JSON stdout in `cli/doctor.py` when `--json` set — Phase 1 codebase fix, not in scope here.
+
+### Iteration #4 (2026-05-15) — FAILED at install.ps1 step 11 (post-install assertion)
+
+Tasks were correctly registered (steps 9 + 10 succeeded; both `Daily` and `Heartbeat` showed "Registering new task"). Assertion threw "UserId mismatch: expected 'REDMOND\mihirheda', got 'mihirheda'". `Get-ScheduledTask Principal.UserId` returns the SAM name (no domain prefix) after the SID round-trip when the principal matches the local logon context.
+
+**Fix:** `43f4da4` — assertion now accepts either `DOMAIN\user` or just SAM name. The actual stored UserId is unchanged (still set via `-UserId "$env:USERDOMAIN\$env:USERNAME"` at registration).
+
+### Iteration #5 (2026-05-15) — UAT steps 1 + 5 PASS
+
+Re-run after iteration #4 fix succeeded end-to-end:
+
+```
+Installing work-journal scheduled tasks under \WorkJournal\...
+NuGet provider already present (skipping Install-PackageProvider).
+Installing BurntToast (CurrentUser scope)...
+Running doctor pre-check...
+Doctor: healthy
+Running dry-run smoke test for 2026-05-15...
+[real journal bullets emitted]
+Resolved copilot.exe directory: C:\Users\mihirheda\AppData\Local\Microsoft\WinGet\Links
+Rendered: ...\scripts\run-daily.ps1
+Rendered: ...\scripts\run-heartbeat.ps1
+Replacing existing task: \WorkJournal\Daily
+Replacing existing task: \WorkJournal\Heartbeat
+
+Install complete. Tasks registered:
+  \WorkJournal\Daily      NextRunTime: 5/15/2026 5:30:00 PM
+  \WorkJournal\Heartbeat  NextRunTime: 5/21/2026 5:30:00 PM
+```
+
+UAT step 1 ✓ (full sequence) AND step 5 ✓ (idempotent — both tasks logged "Replacing existing task" on this re-run). NextRunTime values are correct (5:30pm for Daily, Thursday 5/21 for Heartbeat).
+
+## Commits
+
+- `e19dbc3` — feat(05-03): add scripts/install.ps1 11-step idempotent installer (DEPLOY-02/03)
+- `b38a62c` — docs(05-03): SUMMARY for install.ps1 plan
+- `c507af9` — fix(05-03): add work_journal/__main__.py (UAT iteration #1)
+- `55559cb` — docs(05-03): SUMMARY iteration #1 (record __main__.py fix + venv repair)
+- `e8977b5` — fix(05-03): skip Install-PackageProvider when NuGet present (UAT iteration #2)
+- `23ab7da` — fix(05-03): tolerate Phase 1 logger noise in doctor --json output (UAT iteration #3)
+- `43f4da4` — fix(05-03): accept SAM-name UserId in post-install assertion (UAT iteration #4)
+- (this commit) — docs(05-03): SUMMARY UAT iterations #2–#5
 
 ## Files modified
 
