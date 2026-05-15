@@ -1,0 +1,52 @@
+# scripts\run-heartbeat.ps1 -- Heartbeat Task Scheduler wrapper (rendered from .template by install.ps1).
+#
+# D-03 (05-CONTEXT.md): Task Scheduler ships a stripped PATH; prepend copilot dir.
+# D-08 (05-CONTEXT.md): On EXIT_HEARTBEAT_STALE (rc==3), surface a BurntToast so Mihir
+# notices the journal is stale even when Teams DM / Event Log are easy to miss.
+#
+# EXIT_HEARTBEAT_STALE = 3 (cli/__init__.py) -- toast on stale per D-08
+#
+# Invocation contract:
+#   Task Scheduler -> powershell.exe -NoProfile -ExecutionPolicy Bypass -File <this>
+#   This script    -> python.exe -m work_journal heartbeat
+#
+# Exit code: re-exits the captured $rc (NOT 0) so Task Scheduler "Last Run Result" surfaces
+# 0x3 on stale. BurntToast is additive; missing module is non-fatal (Event Log + Teams DM
+# from Phase 1 still fire).
+
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = '{{REPO_ROOT}}'
+$copilotDir = '{{COPILOT_DIR}}'
+
+# D-03: prepend Copilot CLI dir because Task Scheduler ships stripped PATH.
+$env:PATH = "$copilotDir;$env:PATH"
+
+# Optional Start-Transcript per CONTEXT discretion (RESEARCH Open Q 2 -- left disabled in v1):
+# $logDir = Join-Path $env:LOCALAPPDATA 'work-journal\logs\scheduler'
+# New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+# Start-Transcript -Path (Join-Path $logDir "heartbeat-$(Get-Date -Format yyyy-MM-dd).log") -Append
+
+& "$repoRoot\.venv\Scripts\python.exe" -m work_journal heartbeat
+$rc = $LASTEXITCODE
+
+if ($rc -eq 3) {
+    # EXIT_HEARTBEAT_STALE -- emit BurntToast (D-08).
+    try {
+        $statePath = Join-Path $env:LOCALAPPDATA 'work-journal\state.json'
+        $lastRun = (Get-Content $statePath -Raw | ConvertFrom-Json).last_successful_run_utc
+    } catch {
+        $lastRun = '<unknown>'
+    }
+    try {
+        Import-Module BurntToast -ErrorAction Stop
+        New-BurntToastNotification `
+            -Text 'Work Journal stale', "Last run: $lastRun. Run ``work-journal run`` or check ``work-journal doctor``."
+    } catch {
+        Write-Warning "BurntToast not available: $_"
+    }
+}
+
+# Stop-Transcript  # uncomment if Start-Transcript above is enabled
+
+exit $rc
