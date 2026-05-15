@@ -1,0 +1,32 @@
+# scripts\run-daily.ps1 -- Daily-run Task Scheduler wrapper (rendered from .template by install.ps1).
+#
+# D-03 (05-CONTEXT.md): Task Scheduler ships a stripped PATH; copilot.exe is invisible
+# unless we prepend its directory here. The wrapper is the load-bearing PATH-augmentation
+# surface so future env tweaks don't require re-registering the scheduled task.
+#
+# Invocation contract:
+#   Task Scheduler -> powershell.exe -NoProfile -ExecutionPolicy Bypass -File <this>
+#   This script    -> python.exe -m work_journal run  (NOT work-journal.exe -- exit code propagation)
+#
+# Exit code: passes through $LASTEXITCODE from `python -m work_journal run` so Task
+# Scheduler "Last Run Result" reflects real status (0 ok, 1 generic, 2 auth-expired).
+
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = '{{REPO_ROOT}}'
+$copilotDir = '{{COPILOT_DIR}}'
+
+# D-03: prepend Copilot CLI dir because Task Scheduler ships stripped PATH.
+$env:PATH = "$copilotDir;$env:PATH"
+
+# Optional Start-Transcript per CONTEXT discretion (RESEARCH Open Q 2 -- left disabled in v1):
+# $logDir = Join-Path $env:LOCALAPPDATA 'work-journal\logs\scheduler'
+# New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+# Start-Transcript -Path (Join-Path $logDir "daily-$(Get-Date -Format yyyy-MM-dd).log") -Append
+
+& "$repoRoot\.venv\Scripts\python.exe" -m work_journal run
+$rc = $LASTEXITCODE
+
+# Stop-Transcript  # uncomment if Start-Transcript above is enabled
+
+exit $rc
