@@ -105,7 +105,12 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   2. The daily task fires correctly after the laptop wakes from sleep or after a missed trigger window (verified by manually disabling network during the scheduled time and re-enabling later); it runs in the user's session with the project folder as working directory, not SYSTEM and not System32
   3. User can follow the README from a clean checkout to: install, run `work-journal bootstrap`, see the first dry-run preview, register the scheduled tasks, and confirm the next day's automated run produced an entry
   4. User can run `work-journal show` to print the current month's journal (or `work-journal show YYYY-MM` for a specific month) to stdout
-**Plans**: TBD
+**Plans**: 5 plans
+- [ ] 05-01-PLAN.md — cli/show.py + tests (CLI-05)
+- [ ] 05-02-PLAN.md — PowerShell wrapper templates (run-daily, run-heartbeat) + Pester smoke (DEPLOY-02/03)
+- [ ] 05-03-PLAN.md — scripts/install.ps1 (doctor → bootstrap routing → dry-run → BurntToast → render wrappers → register 2 tasks) (DEPLOY-02/03)
+- [ ] 05-04-PLAN.md — scripts/uninstall.ps1 + Pester smoke (DEPLOY-02)
+- [ ] 05-05-PLAN.md — README rewrite: 7-section doc per RESEARCH §7 (DEPLOY-04)
 
 ## Progress
 
@@ -115,7 +120,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 | 2. Sources | 0/8 | Not started | - |
 | 3. Filter + Summarize | 3/3 | Complete    | 2026-05-13 |
 | 4. Orchestration + Catch-up | 0/6 | Not started | - |
-| 5. Deployment + Polish | 0/? | Not started | - |
+| 5. Deployment + Polish | 0/5 | Not started | - |
 
 ## Coverage
 
