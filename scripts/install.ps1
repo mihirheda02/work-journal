@@ -224,9 +224,14 @@ if ($registered.Count -ne 2) {
 }
 
 foreach ($t in $registered) {
-    $expectedUser = "$env:USERDOMAIN\$env:USERNAME"
-    if ($t.Principal.UserId -ne $expectedUser) {
-        throw "Task \WorkJournal\$($t.TaskName) UserId mismatch: expected '$expectedUser', got '$($t.Principal.UserId)'"
+    $expectedDomainQualified = "$env:USERDOMAIN\$env:USERNAME"
+    $expectedShort = $env:USERNAME
+    $actualUser = $t.Principal.UserId
+    # Task Scheduler stores DOMAIN\user but the .Principal.UserId getter
+    # commonly returns just the SAM name (no domain prefix) after the SID
+    # round-trip. Accept either form.
+    if ($actualUser -ne $expectedDomainQualified -and $actualUser -ne $expectedShort) {
+        throw "Task \WorkJournal\$($t.TaskName) UserId mismatch: expected '$expectedDomainQualified' or '$expectedShort', got '$actualUser'"
     }
     if ($t.Principal.LogonType -ne 'Interactive') {
         throw "Task \WorkJournal\$($t.TaskName) LogonType mismatch: expected 'Interactive', got '$($t.Principal.LogonType)'"
