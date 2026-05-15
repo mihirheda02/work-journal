@@ -48,7 +48,19 @@ if ($LASTEXITCODE -ne 0) {
 # ---------------------------------------------------------------------------
 Write-Host "Trusting PSGallery and ensuring NuGet provider..."
 Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
+
+# Install-PackageProvider -Name NuGet only when missing. PowerShell 7+ often ships
+# the provider pre-installed; corp networks may block the bootstrap source
+# (oneget.azureedge.net). Re-installing when present errors with "No match was
+# found for the specified search criteria" because PackageManagement reports
+# nothing left to install. Skip when present and let Install-Module surface a
+# clearer error if the provider is genuinely missing AND install fails.
+if (-not (Get-PackageProvider -Name NuGet -ListAvailable -ErrorAction SilentlyContinue |
+          Where-Object { $_.Version -ge [version]'2.8.5.201' })) {
+    Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
+} else {
+    Write-Host "NuGet provider already present (skipping Install-PackageProvider)."
+}
 
 # ---------------------------------------------------------------------------
 # STEP 4 -- BurntToast (D-10 hard dep for stale-heartbeat toast)
