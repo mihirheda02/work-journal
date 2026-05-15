@@ -127,6 +127,23 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    # `show` is the monthly journal viewer (CLI-05 / Phase 5). Positional
+    # YYYY-MM only (D-06); defaults to current local-tz month. Headless-safe
+    # (NOT in INTERACTIVE_SUBCOMMANDS).
+    sh = sub.add_parser(
+        "show",
+        help="Print a monthly journal file to stdout (defaults to current month).",
+    )
+    sh.add_argument(
+        "month",
+        nargs="?",
+        default=None,
+        help=(
+            "YYYY-MM -- the month to print (defaults to current local-tz "
+            "month per CLI-05/D-06)"
+        ),
+    )
+
     return p
 
 
@@ -195,6 +212,10 @@ def main(argv: list[str] | None = None) -> int:
             from work_journal.cli.run import cmd_run
 
             return cmd_run(run_id=run_id)
+        if args.cmd == "show":
+            from work_journal.cli.show import cmd_show
+
+            return cmd_show(run_id=run_id, month_arg=args.month)
     except AuthExpired as e:
         log.error("cli.auth_expired", error=str(e))
         _safe_notify(e, run_id)
