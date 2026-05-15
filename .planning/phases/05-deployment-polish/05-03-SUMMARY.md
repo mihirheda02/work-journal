@@ -1,7 +1,7 @@
 # 05-03 SUMMARY — scripts/install.ps1 (one-command installer)
 
 **Plan:** 05-03 (DEPLOY-02 / DEPLOY-03)
-**Status:** Task 1 complete; Task 2 (human-verify checkpoint) **awaiting UAT**.
+**Status:** **COMPLETE** — all 9 UAT steps PASS; bonus doubled-dir migration shipped.
 
 ## What was built
 
@@ -96,6 +96,37 @@ Install complete. Tasks registered:
 ```
 
 UAT step 1 ✓ (full sequence) AND step 5 ✓ (idempotent — both tasks logged "Replacing existing task" on this re-run). NextRunTime values are correct (5:30pm for Daily, Thursday 5/21 for Heartbeat).
+
+### Iteration #6 (2026-05-15) — UAT steps 2/3/4/6/7 PASS, step 8 surfaces doubled-dir
+
+Steps 2/3/4/6 (Get-ScheduledTask queries + taskschd.msc visual) all confirmed:
+- 2 tasks Ready under `\WorkJournal\`
+- Principal: `mihirheda` (SAM), LogonType `Interactive`, RunLevel `Limited`
+- Settings: StartWhenAvailable=True, WakeToRun=True, ExecutionTimeLimit=PT30M, MultipleInstances=IgnoreNew
+- Heartbeat trigger: Thursday 5/21 5:30pm
+- taskschd.msc shows both tasks correctly under WorkJournal folder
+
+Step 7: right-click Daily → Run → PowerShell window opened, ran the full pipeline (catch-up logic backfilled 5/14 + 5/15 in `2026/05.md`), then closed. The interactive PS window is by-design for `LogonType=Interactive` (DEPLOY-03 trade-off — no stored password vs. brief flash on screen).
+
+Step 8 surfaced a documentation/path bug: state.json was NOT at the documented `%LOCALAPPDATA%\work-journal\state.json` — `platformdirs.user_data_dir("work-journal")` defaults `appauthor=appname` on Windows, doubling the directory to `%LOCALAPPDATA%\work-journal\work-journal\state.json`.
+
+Once the corrected path was used:
+- `Copy-Item` backup ✓
+- Forced `last_successful_run_utc` to 8 days ago ✓
+- `& .\scripts\run-heartbeat.ps1` → `$LASTEXITCODE = 3` ✓
+- BurntToast notification appeared in Action Center ✓ (D-08, D-10 hard dep both proven)
+
+### Iteration #7 (2026-05-15) — doubled-dir cleanup
+
+Followup fix added per Mihir's request: drop the appauthor doubling at both call sites (`state/store`, `obs/logging`) + idempotent on-load migration that moves any pre-Phase-5 `<dir>/work-journal/state.json` up to `<dir>/state.json`. Three new tests cover migrate, skip-when-new-exists, and no-op-when-empty cases. Mihir verified post-fix: state.json migrated to flat path, old doubled directory gone, doctor healthy.
+
+### Step 9 — restore
+
+`Move-Item -Force` restored Mihir's real state.json from the .bak file; doctor reports healthy again.
+
+### UAT outcome
+
+**ALL 9 STEPS PASS.** Plus doubled-dir cleanup as bonus. 05-03 complete.
 
 ## Commits
 
