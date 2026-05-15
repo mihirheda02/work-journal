@@ -71,12 +71,25 @@ Install-Module -Name BurntToast -Scope CurrentUser -Force -AcceptLicense
 # ---------------------------------------------------------------------------
 # STEP 5 -- doctor pre-check + corrected D-02 routing (RESEARCH Section 6)
 # ---------------------------------------------------------------------------
-Write-Host "Running doctor pre-check..."
-$doctorRaw = & $python -m work_journal doctor --json
-if ($LASTEXITCODE -ne 0 -and -not $doctorRaw) {
-    throw "doctor invocation failed; cannot continue"
+function Invoke-DoctorJson {
+    # Phase 1's structured logger writes 'cli.invoked' to stdout before the JSON
+    # body. Strip any leading non-JSON lines and parse from the first '{' onward.
+    $lines = & $python -m work_journal doctor --json 2>&1
+    if ($LASTEXITCODE -ne 0 -and -not $lines) {
+        throw "doctor invocation failed; cannot continue"
+    }
+    $startIdx = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^\s*\{') { $startIdx = $i; break }
+    }
+    if ($startIdx -lt 0) {
+        throw "doctor produced no JSON output. Raw output:`n$($lines -join "`n")"
+    }
+    return ($lines[$startIdx..($lines.Count - 1)] -join "`n") | ConvertFrom-Json
 }
-$doctorJson = $doctorRaw | ConvertFrom-Json
+
+Write-Host "Running doctor pre-check..."
+$doctorJson = Invoke-DoctorJson
 
 if (-not $doctorJson.healthy) {
     $failed = @($doctorJson.checks | Where-Object { $_.status -eq 'fail' })
@@ -98,7 +111,7 @@ if (-not $doctorJson.healthy) {
             throw "bootstrap failed; aborting install."
         }
         Write-Host "Re-running doctor after bootstrap..."
-        $doctorJson = & $python -m work_journal doctor --json | ConvertFrom-Json
+        $doctorJson = Invoke-DoctorJson
         if (-not $doctorJson.healthy) {
             $stillFailed = @($doctorJson.checks | Where-Object { $_.status -eq 'fail' -and $_.check -ne 'last_run_age' })
             $detail = ($stillFailed | ConvertTo-Json -Compress)
