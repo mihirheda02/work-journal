@@ -39,7 +39,24 @@ Plan's 22-pattern regex contract: **PASS** (verify run via `scripts/.verify-inst
 ## Commits
 
 - `e19dbc3` — feat(05-03): add scripts/install.ps1 11-step idempotent installer (DEPLOY-02/03)
-- (this commit) — docs(05-03): SUMMARY for install.ps1 plan
+- `b38a62c` — docs(05-03): SUMMARY for install.ps1 plan
+- `c507af9` — fix(05-03): add work_journal/__main__.py (UAT iteration #1)
+
+## UAT iterations
+
+### Iteration #1 (2026-05-15) — FAILED at step 1, install.ps1 step 2
+
+`python -m work_journal --version` returned: `No module named work_journal.__main__; 'work_journal' is a package and cannot be directly executed`. install.ps1 line 43 then threw "work-journal CLI not installed".
+
+**Root cause:** `src/work_journal/__main__.py` was never created, even though research/ARCHITECTURE.md:90 documented it as the canonical entry and the wrapper templates from 05-02 use `python -m work_journal run` / `... heartbeat`. Without `__main__.py`, scheduled-task runs would also have failed on first fire.
+
+**Secondary cause discovered while iterating:** Mihir's `.venv` was missing `pip` and `pyyaml` (stale from a prior partial setup). Resolved via `python -m ensurepip --upgrade` then `pip install -e .`.
+
+**Fix:** `c507af9` — minimal `src/work_journal/__main__.py` that mirrors `[project.scripts]` (`sys.exit(main())`).
+
+**Re-test on orchestrator side:**
+- `.venv/Scripts/python.exe -m work_journal --version` → `0.1.0` (exit 0)
+- Full pytest suite: 262/262 passing
 
 ## Files modified
 
@@ -59,7 +76,12 @@ Plan's 22-pattern regex contract: **PASS** (verify run via `scripts/.verify-inst
 
 Pre-flight: `az account show` works, `copilot --version` works, OneDrive for Business signed in.
 
-1. From repo root: `.\scripts\install.ps1`
+1. From repo root: `C:\Users\mihirheda\source\repos\work-journal\.venv\Scripts\python.exe: No module named work_journal.__main__; 'work_journal' is a package and cannot be directly executed
+Exception: C:\Users\mihirheda\source\repos\work-journal\scripts\install.ps1:43
+Line |
+  43 |      throw "work-journal CLI not installed (run: pip install -e .)"
+     |      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     | work-journal CLI not installed (run: pip install -e .)`
    Expect: doctor healthy (or routes through bootstrap once); dry-run prints today's summary; BurntToast install reports success/already; both wrappers render; final output lists "Replacing/Registering" for each task and "Install complete." with two NextRunTime values.
 2. `Get-ScheduledTask -TaskPath '\WorkJournal\' | Select-Object TaskName, State` → 2 rows (Daily, Heartbeat), both Ready.
 3. `(Get-ScheduledTask -TaskPath '\WorkJournal\' -TaskName Daily).Principal | Format-List UserId, LogonType, RunLevel` → matches `$env:USERDOMAIN\$env:USERNAME`, Interactive, Limited.
