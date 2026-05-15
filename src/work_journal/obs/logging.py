@@ -38,12 +38,16 @@ _SETUP_DONE = False  # idempotency flag
 
 
 def log_dir() -> Path:
-    """Return the log directory under %LOCALAPPDATA%/work-journal/logs (per OBS-01).
+    """Return the log directory under %LOCALAPPDATA%/work-journal/Logs (per OBS-01).
 
     Resolved through ``platformdirs.user_log_dir`` at call time (not import time)
     so the test fixture monkeypatch on ``platformdirs.user_log_dir`` takes effect.
+
+    `appauthor=False` suppresses platformdirs' Windows default of doubling the
+    directory (`<appname>/<appname>`). Pre-Phase-5 builds left old logs at the
+    doubled path; they are harmless and not migrated.
     """
-    return Path(platformdirs.user_log_dir("work-journal"))
+    return Path(platformdirs.user_log_dir("work-journal", appauthor=False))
 
 
 def _redact_secrets(

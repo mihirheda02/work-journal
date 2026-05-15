@@ -167,3 +167,50 @@ def test_state_path_under_localappdata_not_onedrive(tmp_state_dir: Path):
     assert "appdata" in str(path).lower() or str(tmp_state_dir) in str(path)
     # NEVER under OneDrive
     assert "onedrive" not in str(path).lower()
+
+
+# ---- STATE-09: legacy doubled-dir migration (Phase 5 cleanup) ----
+
+
+def test_load_migrates_legacy_doubled_path(tmp_state_dir: Path):
+    """Pre-Phase-5 builds wrote state.json under <data_dir>/work-journal/state.json
+    (platformdirs.user_data_dir doubles `<appname>/<appname>` on Windows by default).
+    `load()` should auto-move that file once to the new flat path.
+    """
+    new_path = default_state_path()
+    legacy_path = new_path.parent / "work-journal" / new_path.name
+    legacy_path.parent.mkdir(parents=True, exist_ok=True)
+    state = RunState(last_successful_run_utc=datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc))
+    legacy_path.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+    assert legacy_path.exists()
+    assert not new_path.exists()
+
+    loaded = load()  # path=None on purpose so default_state_path() is used
+
+    assert new_path.exists()
+    assert not legacy_path.exists()  # migrated, not copied
+    assert loaded.last_successful_run_utc == state.last_successful_run_utc
+
+
+def test_load_skips_migration_when_new_path_exists(tmp_state_dir: Path):
+    """If the new path already has data, do NOT clobber it with the legacy one."""
+    new_path = default_state_path()
+    legacy_path = new_path.parent / "work-journal" / new_path.name
+    legacy_path.parent.mkdir(parents=True, exist_ok=True)
+
+    new_state = RunState(last_successful_run_utc=datetime(2026, 5, 1, 0, 0, 0, tzinfo=timezone.utc))
+    legacy_state = RunState(last_successful_run_utc=datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc))
+    new_path.write_text(new_state.model_dump_json(indent=2), encoding="utf-8")
+    legacy_path.write_text(legacy_state.model_dump_json(indent=2), encoding="utf-8")
+
+    loaded = load()
+
+    assert loaded.last_successful_run_utc == new_state.last_successful_run_utc
+    assert legacy_path.exists()  # not moved when new path is the source of truth
+
+
+def test_load_no_migration_when_neither_exists(tmp_state_dir: Path):
+    """Default to empty RunState when nothing is on disk -- no migration crash."""
+    loaded = load()
+    assert loaded.schema_version == SCHEMA_VERSION
+    assert loaded.last_successful_run_utc is None
