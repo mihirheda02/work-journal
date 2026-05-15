@@ -1,7 +1,7 @@
 # 05-05 SUMMARY — README rewrite (DEPLOY-04)
 
 **Plan:** 05-05 (DEPLOY-04 — README rewrite per RESEARCH §7)
-**Status:** Task 1 complete; Task 2 (human-verify checkpoint) **awaiting Mihir's readthrough**.
+**Status:** **COMPLETE** — Task 1 done; Task 2 readthrough APPROVED by Mihir 2026-05-15.
 
 ## What was built
 
