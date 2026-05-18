@@ -2,8 +2,8 @@
 
 **Created:** 2026-05-07
 **Granularity:** standard
-**Total Phases:** 5
-**Coverage:** 57/57 v1 requirements mapped
+**Total Phases:** 5 (v1.0) + 4 (v2.0) = 9
+**Coverage:** 57/57 v1 requirements mapped; 31/31 v2 requirements mapped
 
 ## Core Value
 
@@ -18,7 +18,14 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - [x] **Phase 3: Filter + Summarize** — Outcomes-first inclusion bar (deterministic pre-filter + LLM prompt contract + post-validation) and dry-run preview
  (completed 2026-05-13)
 - [ ] **Phase 4: Orchestration + Catch-up** — Compose the daily pipeline with per-day windows, 7-day cap, idempotent re-runs, partial-progress watermarks
-- [x] **Phase 5: Deployment + Polish** — Windows Task Scheduler registration (daily + weekly heartbeat), install/uninstall docs, journal viewer (completed 2026-05-15)
+- [x] **Phase 5: Deployment + Polish** — Windows Task Scheduler registration (daily + weekly heartbeat), install/uninstall docs, journal viewer (completed 2026-05-15)
+
+## v2.0 Phases
+
+- [ ] **Phase 6: Wheel & Portable Config Foundation** — Build a pipx-installable wheel; introduce `%APPDATA%/work-journal/config.toml` schema with pydantic validation; make every existing subcommand work from any cwd
+- [ ] **Phase 7: Init Wizard** — Interactive `work-journal init` wizard that walks ADO + paths + schedule with explicit per-source enable flags and atomic config writes
+- [ ] **Phase 8: Scheduler Registration Subcommand** — `work-journal install-schedule` / `uninstall-schedule` driven from config.toml, resolving the pipx-installed binary as an absolute path
+- [ ] **Phase 9: v1→v2 Migration + Teammate Onboarding Docs** — In-place upgrade for Mihir's existing install and the README onboarding flow for a fresh teammate
 
 ## Phase Details
 
@@ -112,6 +119,58 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - [x] 05-04-PLAN.md — scripts/uninstall.ps1 + Pester smoke (DEPLOY-02)
 - [x] 05-05-PLAN.md — README rewrite: 7-section doc per RESEARCH §7 (DEPLOY-04)
 
+### Phase 6: Wheel & Portable Config Foundation
+**Goal**: Replace the "clone repo + `pip install -e .` from repo root" install model with a real pipx-installable wheel that resolves a per-user `config.toml` from `%APPDATA%/work-journal/`. Every existing CLI subcommand (`bootstrap`, `doctor`, `run`, `dry-run`, `show`, `heartbeat`) succeeds from any working directory — no more dependence on `os.getcwd()`, no more `Path("./...")` lookups for runtime resources. After this phase a teammate can `pipx install ./wheel`, hand-write a config.toml, and run `work-journal doctor` from their `C:\Users\them>` prompt and get a meaningful health report.
+**Depends on**: Phase 5
+**Requirements**: PKG-01, PKG-02, PKG-03, PKG-04, PKG-05, CFG-01, CFG-02, CFG-03, CFG-04, CFG-05, CWD-01, CWD-02, CWD-03
+**Success Criteria** (what must be TRUE):
+  1. A teammate can run `python -m build` against this repo and get a `work_journal-<version>-py3-none-any.whl` artifact, then `pipx install ./work_journal-*.whl` on a clean Windows account and have `work-journal` resolve on PATH globally
+  2. A teammate can run `work-journal --version` from any directory and see the version reported from wheel metadata (not a hardcoded string), and can run any existing subcommand (`doctor`, `dry-run`, `show`, `heartbeat`) from `C:\` or their home directory without "file not found" / "no such path" errors
+  3. A hand-written `%APPDATA%/work-journal/config.toml` containing ADO org/project/user, source paths and enable flags, journal output dir, timezone, schedule time, catchup window, and schema_version is loaded, validated by pydantic, and surfaced via `work-journal doctor` as an "effective config" block with sensitive values redacted
+  4. A missing or malformed `config.toml` raises `ConfigMissing` or `ConfigInvalid` and surfaces through the existing failure-notify ladder with a remediation message that names `work-journal init` (not a Python stack trace), and a missing required env var (e.g., `OneDriveCommercial`) raises `MissingEnvVar` naming the variable
+  5. Runtime resources (Copilot prompt template, PowerShell wrapper templates, config schema) load via `importlib.resources` from the installed wheel — verified by deleting the source checkout after install and confirming `work-journal dry-run --date YYYY-MM-DD` still succeeds against the installed wheel
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 7: Init Wizard
+**Goal**: A teammate runs `work-journal init` once and walks an interactive wizard that asks the right questions in the right order — ADO org/project/user, "do you use Claude Code? (y/n)" with explicit disable, Copilot sessions path with auto-detect, journal output folder defaulting to `%OneDriveCommercial%/work-journal/`, IANA timezone with auto-detect, daily schedule time (default 17:30), and catch-up window cap (default 7). Each input is validated before the wizard moves on (paths checked, ADO probe call, `zoneinfo` parse). The resulting `config.toml` is written atomically to `%APPDATA%/work-journal/` and explicitly encodes per-source `enabled` flags so the runtime can skip disabled sources silently — consistent with the Core Value that a light day is fine.
+**Depends on**: Phase 6
+**Requirements**: INIT-01, INIT-02, INIT-03, INIT-04, INIT-05, INIT-06
+**Success Criteria** (what must be TRUE):
+  1. A teammate with no prior config can run `work-journal init`, answer the prompts in order, and end with a valid `%APPDATA%/work-journal/config.toml` that immediately makes `work-journal doctor` green
+  2. The wizard refuses to advance past an invalid input — bad ADO org (probe call fails), nonexistent journal folder (offer to create), unparseable IANA timezone — with a clear remediation prompt at each step
+  3. When the teammate answers "no" to "do you use Claude Code?", the resulting config sets `claude.enabled = false`, and a subsequent `work-journal run` skips the Claude source silently with a log line (not a fetch_status=failed)
+  4. Re-running `work-journal init` with an existing config is a non-destructive no-op that prints "config exists, use `init --reconfigure` to overwrite"; `init --reconfigure` walks the same wizard with the existing values pre-filled as defaults
+  5. `work-journal init --write-default` writes a commented template `config.toml` for users who'd rather edit by hand, and `work-journal doctor` then validates and surfaces any errors with field paths
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 8: Scheduler Registration Subcommand
+**Goal**: Replace the v1 `scripts\install.ps1` "register two Scheduled Tasks" responsibility with a first-class CLI subcommand: `work-journal install-schedule` reads `config.toml`, resolves the absolute path of the pipx-installed `work-journal` binary (via `shutil.which`), and registers the daily and weekly heartbeat tasks via `schtasks.exe` with `StartWhenAvailable`, `WakeToRun`, user-session (not SYSTEM) context. Teammates never edit Task Scheduler XML or click through `taskschd.msc`. `work-journal uninstall-schedule` removes both tasks cleanly and is safe to run when the tasks don't exist. Re-running install is idempotent — it updates an existing task in place, never produces duplicates or orphans.
+**Depends on**: Phase 7
+**Requirements**: CWD-04, SCHED-01, SCHED-02, SCHED-03, SCHED-04, SCHED-05
+**Success Criteria** (what must be TRUE):
+  1. After `pipx install ./wheel` and a valid config, a teammate runs `work-journal install-schedule` and immediately sees two tasks registered in `taskschd.msc` under `\WorkJournal\`: a daily task at the configured time and a weekly heartbeat; both invoke the absolute pipx binary path (verified in the task's Action tab — no `cd` to a repo root anywhere)
+  2. The registered daily task fires correctly after the laptop wakes from sleep or after a missed trigger (StartWhenAvailable + WakeToRun verified), runs in the user's session (not SYSTEM), and succeeds regardless of the working directory Task Scheduler launches into
+  3. Re-running `work-journal install-schedule` after editing the schedule time in `config.toml` updates the existing tasks in place — `Get-ScheduledTask -TaskPath '\WorkJournal\'` returns exactly two tasks, never duplicates
+  4. `work-journal uninstall-schedule` removes both tasks cleanly; re-running it when the tasks don't exist exits 0 with a "nothing to remove" message (not a stack trace)
+  5. The heartbeat task fires at a sensible fixed offset from the daily time (per config), so a missed daily run is surfaced via the existing NOTIF-03 toast/event-log ladder within a week
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 9: v1→v2 Migration + Teammate Onboarding Docs
+**Goal**: Two parallel demos: (a) Mihir's existing v1 install upgrades to v2 in place on first v2 run — the migration detects v1 state (`%LOCALAPPDATA%/work-journal/state.json`, any `.env` he has, env vars), populates a `config.toml` without re-asking values, preserves the existing state file so catch-up resumes seamlessly, and emits an explicit log line summarizing what it migrated; (b) a teammate with no prior install follows the README from scratch — downloads the wheel, runs `pipx install ./wheel`, runs `work-journal init`, runs `work-journal install-schedule`, and the next day sees an entry in their own OneDrive journal. The README explicitly documents this teammate onboarding flow plus a "common errors" troubleshooting section.
+**Depends on**: Phase 8
+**Requirements**: PKG-06, MIG-01, MIG-02, MIG-03, MIG-04, MIG-05
+**Success Criteria** (what must be TRUE):
+  1. Mihir's existing v1 install runs `pipx install ./wheel` over the top, runs `work-journal run` (or any subcommand) once, and the migration writes a populated `%APPDATA%/work-journal/config.toml` from v1 env vars + state — no re-prompting, no re-bootstrap — and the next daily run resumes from the existing `last_successful_run` without re-processing days
+  2. A clean teammate install (no `%LOCALAPPDATA%/work-journal/state.json`, no v1 `.env`) running `work-journal run` for the first time triggers a no-op migration path and routes the user to `work-journal init` (not a confused half-migrated config)
+  3. Migration emits exactly one log line per run summarizing what it migrated — source paths, source enable flags inferred from path presence, schedule time inferred from any existing scheduled task — so the user can verify the result before the first scheduled fire
+  4. A new teammate can follow the README end-to-end in under 15 minutes: download wheel → `pipx install ./wheel` → `work-journal init` → `work-journal install-schedule` → next day, see an entry in their own OneDrive journal; the "common errors" section covers at minimum: `az login` required, OneDrive not signed in, Copilot CLI not on PATH, config validation failures
+  5. Re-running migration when a v2 config.toml already exists is a no-op (does not overwrite the teammate-edited config) and logs "config already migrated, skipping"
+**Plans**: TBD
+**UI hint**: no
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
@@ -121,13 +180,26 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 | 3. Filter + Summarize | 3/3 | Complete    | 2026-05-13 |
 | 4. Orchestration + Catch-up | 0/6 | Not started | - |
 | 5. Deployment + Polish | 5/5 | Complete   | 2026-05-15 |
+| 6. Wheel & Portable Config Foundation | 0/TBD | Not started | - |
+| 7. Init Wizard | 0/TBD | Not started | - |
+| 8. Scheduler Registration Subcommand | 0/TBD | Not started | - |
+| 9. v1→v2 Migration + Teammate Onboarding Docs | 0/TBD | Not started | - |
 
 ## Coverage
 
-- Total v1 requirements: 57
-- Mapped to phases: 57
-- Unmapped: 0
-- All v1 requirements have a home; no orphans.
+- Total v1 requirements: 57 — mapped: 57 — unmapped: 0
+- Total v2 requirements: 31 — mapped: 31 — unmapped: 0
+- All v1 and v2 requirements have a home; no orphans.
+
+### v2.0 phase distribution
+
+| Phase | Requirement count | Requirement IDs |
+|-------|-------------------|-----------------|
+| Phase 6 | 13 | PKG-01..05, CFG-01..05, CWD-01..03 |
+| Phase 7 | 6 | INIT-01..06 |
+| Phase 8 | 6 | CWD-04, SCHED-01..05 |
+| Phase 9 | 6 | PKG-06, MIG-01..05 |
 
 ---
 *Roadmap created: 2026-05-07*
+*v2.0 phases appended: 2026-05-18*

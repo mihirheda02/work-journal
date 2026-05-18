@@ -6,7 +6,7 @@ status: planning
 last_updated: "2026-05-18T20:54:37.827Z"
 last_activity: 2026-05-18
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -15,20 +15,20 @@ progress:
 
 # Project State: Work Journal
 
-**Last updated:** 2026-05-13 — Phase 3 complete (filter + summarize + dry-run, 231/231 tests, live-smoke calibrated)
+**Last updated:** 2026-05-18 — v2.0 roadmap created (4 phases, 31/31 reqs mapped); Phase 6 ready for planning
 
 ## Project Reference
 
 - **Project:** Work Journal — automated daily personal activity digest
 - **Core Value:** Each daily entry must reflect real outcomes and substantive contributions — never activity-as-output theater. If a day was light, the entry is light (or empty).
-- **Current focus:** Phase 5 — deployment-polish
+- **Current focus:** v2.0 Phase 6 — Wheel & Portable Config Foundation
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: Phase 6: Wheel & Portable Config Foundation — Not started
 Plan: —
-Status: Defining requirements
-Last activity: 2026-05-18 — Milestone v2.0 started
+Status: Awaiting `/gsd-plan-phase 6`
+Last activity: 2026-05-18 — v2.0 roadmap created (4 phases: 6 Wheel+Config, 7 Init Wizard, 8 Scheduler Subcommand, 9 Migration+Docs)
 
 ## Quick Tasks Completed
 
@@ -43,32 +43,37 @@ Last activity: 2026-05-18 — Milestone v2.0 started
 
 ## Performance Metrics
 
-(None yet — pre-implementation)
+- v1.0 shipped: 5 phases, 57/57 reqs, 275/275 tests (2026-05-15; catch-up bugfix 2026-05-18)
+- v2.0 planned: 4 phases, 31/31 reqs mapped
 
 ## Accumulated Context
 
-### Key Decisions Logged
+### Key Decisions Logged (v2.0)
+
+- Wheel + manual `pipx install` for distribution (Decided 2026-05-18 — no internal Python feed)
+- Per-user `config.toml` at `%APPDATA%/work-journal/config.toml` via `platformdirs.user_config_dir` (Decided 2026-05-18)
+- `work-journal install-schedule` first-class subcommand replaces PowerShell-driven task registration (Decided 2026-05-18)
+- Bootstrap explicitly toggles each source on/off per-teammate (Decided 2026-05-18)
+- In-place v1→v2 migration on first v2 run preserves state.json (Decided 2026-05-18)
+- Outlook (sent + replies + calendar) removed from v2 scope (Decided 2026-05-18)
+- Teams source deferred to v3 (Decided 2026-05-18)
+- 4-phase v2 roadmap: 6 Wheel+Config Foundation → 7 Init Wizard → 8 Scheduler Subcommand → 9 Migration+Onboarding Docs
+
+### Key Decisions Logged (v1.0, retained)
 
 - Python 3.12 + minimal deps (`msal`, `msal-extensions`, `httpx`, `tenacity`, `structlog`, `platformdirs`) over heavy SDKs
 - Raw `httpx` for both Graph and ADO REST (rejecting `msgraph-sdk` and stale `azure-devops` SDK)
-- DPAPI-encrypted MSAL token cache via `msal-extensions`
+- DPAPI-encrypted MSAL token cache via `msal-extensions` (later: replaced by `az` token shell-out, 2026-05-08)
 - Atomic read-splice-temp-replace journal write — never `open(..., 'a')` on OneDrive
 - Per-source watermarks in state (not just global `last_successful_run`) for partial-progress resilience
-- 5-phase roadmap: Foundation → Sources → Filter+Summarize → Orchestration → Deployment
+- 5-phase v1 roadmap: Foundation → Sources → Filter+Summarize → Orchestration → Deployment
 
 ### Outstanding TODOs
 
-- Plan Phase 1 via `/gsd-plan-phase 1` using the captured CONTEXT.md
-- Researcher to resolve Notes-to-Self chatId discovery technique (deferred to Claude's discretion in 01-CONTEXT.md)
-- Researcher to enumerate the smallest sufficient bootstrap-time validation probe set for Graph + ADO
-
-### Phase 1 Decisions Locked (2026-05-07 discuss)
-
-- CLI: stdlib `argparse` (no new deps)
-- Models: pydantic v2 for `RunState`/`SourceWatermark`/`Config`; frozen `@dataclass` for `ActivityItem`/`DaySummary`/`DayWindow`; `RunState.schema_version: int` from day one
-- Logging: dual sinks — JSON-line file + key=value console; `TimedRotatingFileHandler` daily, keep 14
-- Heartbeat (NOTIF-03): `work-journal heartbeat` Python subcommand (not PowerShell), to avoid schema-drift risk
-- See `.planning/phases/01-foundation/01-CONTEXT.md` for full rationale and canonical refs
+- Run `/gsd-plan-phase 6` to produce 06-PLAN.md for Wheel & Portable Config Foundation
+- Phase 6 research flags: confirm `importlib.resources` packaging story for the Copilot prompt template + PowerShell wrapper templates currently checked-in under `scripts/` (need to move into `src/work_journal/_resources/`); confirm `pipx`-installed entry point shim materializes `work-journal.exe` on PATH for all Windows users; audit existing code for `os.getcwd()` / `Path("./...")` / `Path(__file__).parent.parent` lookups that need to migrate to absolute config-derived paths
+- Phase 8 research flag: verify `schtasks.exe` XML/cmd-line API supports idempotent in-place task updates without requiring delete+recreate (vs Phase 5's PowerShell `Register-ScheduledTask -Force` pattern); decide whether `install-schedule` Python subcommand shells to `schtasks.exe` or to a small embedded PowerShell snippet
+- Phase 9 research flag: enumerate the exact set of v1 env vars / `.env` keys / state.json fields that map onto the new `config.toml` schema; pin "schedule time inferred from existing scheduled task" to a `schtasks /query /xml` parse
 
 ### Blockers
 
@@ -76,25 +81,24 @@ Last activity: 2026-05-18 — Milestone v2.0 started
 
 ### Research Flags (informing planning)
 
-- Phase 2: Verify Graph endpoint shapes for "Teams sent + @mentions" and "Outlook substantive emails" against the live API on day one; spike Claude/Copilot CLI session-state JSONL schemas with defensive parsing
-- Phase 3: Spike Copilot CLI output stability (`copilot --help`, headless `copilot -p`) before locking the subprocess wrapper; prompt engineering for anti-inflation is the project's core integrity gate
-- Phase 1: `%OneDriveCommercial%` env var presence on a fresh laptop and behavior when sync is paused — validate empirically
+- Phase 6: `importlib.resources` packaging of `prompts/daily_v1.txt` and `scripts/run-daily.ps1.template` / `scripts/run-heartbeat.ps1.template` — these currently live outside `src/work_journal/`
+- Phase 6: audit `Path("./...")`, `os.getcwd()`, `Path(__file__).parent.parent` for "rooted at repo cwd" assumptions that break under `pipx` install
+- Phase 7: timezone auto-detect on Windows (`tzlocal` already in deps from Phase 4 — confirm it works under `pipx`-installed context); ADO probe call shape already in `cli/bootstrap.py`
+- Phase 8: `shutil.which("work-journal")` reliability when invoked from within the `work-journal` process itself (recursive resolution); behavior under `pipx` venv
+- Phase 9: v1 install signature detection — what's the canonical "you have v1" sentinel? (state.json schema_version? presence of `.env`? presence of `\WorkJournal\Daily` task?)
 
 ## Session Continuity
 
-- **Stopped at:** Phase 5 context gathered
-- **Next action:** Run `/gsd-plan-phase 1` to produce PLAN.md from the captured context.
-- **Resume file:** `.planning/phases/01-foundation/01-CONTEXT.md`
+- **Stopped at:** v2.0 roadmap created
+- **Next action:** Run `/gsd-plan-phase 6` to produce CONTEXT.md + PLAN.md for Phase 6 (Wheel & Portable Config Foundation)
+- **Resume file:** `.planning/ROADMAP.md` (v2.0 Phases section)
 - **Files of interest:**
-  - `.planning/phases/01-foundation/01-CONTEXT.md` — Phase 1 implementation decisions + canonical refs
-  - `.planning/phases/01-foundation/01-DISCUSSION-LOG.md` — audit trail of options considered
-  - `.planning/PROJECT.md` — core value, constraints, decisions
-  - `.planning/REQUIREMENTS.md` — 57 v1 requirements (Phase 1 owns 25)
-  - `.planning/ROADMAP.md` — phase structure with success criteria
-  - `.planning/research/SUMMARY.md` — research synthesis
-  - `.planning/research/STACK.md` — version-pinned dependency choices
-  - `.planning/research/ARCHITECTURE.md` — component layout, build order, test seams
-  - `.planning/research/PITFALLS.md` — 15 critical/high pitfalls with phase mapping
+  - `.planning/PROJECT.md` — core value, constraints, key decisions (v1 shipped + v2 kickoff)
+  - `.planning/REQUIREMENTS.md` — 57 v1 reqs + 31 v2 reqs with traceability
+  - `.planning/ROADMAP.md` — 9-phase structure with success criteria (5 v1 + 4 v2)
+  - `.planning/milestones/v1.0/phases/05-deployment-polish/05-RESEARCH.md` — context for how v1 install/scheduler is structured (informs Phase 8 design)
+  - `.planning/milestones/v1.0/phases/01-foundation/01-CONTEXT.md` — context for how v1 path/config resolution works today (informs Phase 6 CWD fix)
 
 ---
 *State initialized: 2026-05-07*
+*v2.0 milestone started: 2026-05-18*

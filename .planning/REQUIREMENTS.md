@@ -248,15 +248,51 @@
 | DEPLOY-04 | Phase 5 | Pending |
 | OBS-01 | Phase 1 | Complete |
 | OBS-02 | Phase 1 | Complete |
+| PKG-01 | Phase 6 | Pending |
+| PKG-02 | Phase 6 | Pending |
+| PKG-03 | Phase 6 | Pending |
+| PKG-04 | Phase 6 | Pending |
+| PKG-05 | Phase 6 | Pending |
+| PKG-06 | Phase 9 | Pending |
+| CFG-01 | Phase 6 | Pending |
+| CFG-02 | Phase 6 | Pending |
+| CFG-03 | Phase 6 | Pending |
+| CFG-04 | Phase 6 | Pending |
+| CFG-05 | Phase 6 | Pending |
+| CWD-01 | Phase 6 | Pending |
+| CWD-02 | Phase 6 | Pending |
+| CWD-03 | Phase 6 | Pending |
+| CWD-04 | Phase 8 | Pending |
+| INIT-01 | Phase 7 | Pending |
+| INIT-02 | Phase 7 | Pending |
+| INIT-03 | Phase 7 | Pending |
+| INIT-04 | Phase 7 | Pending |
+| INIT-05 | Phase 7 | Pending |
+| INIT-06 | Phase 7 | Pending |
+| SCHED-01 | Phase 8 | Pending |
+| SCHED-02 | Phase 8 | Pending |
+| SCHED-03 | Phase 8 | Pending |
+| SCHED-04 | Phase 8 | Pending |
+| SCHED-05 | Phase 8 | Pending |
+| MIG-01 | Phase 9 | Pending |
+| MIG-02 | Phase 9 | Pending |
+| MIG-03 | Phase 9 | Pending |
+| MIG-04 | Phase 9 | Pending |
+| MIG-05 | Phase 9 | Pending |
 
 **Coverage:**
-- v1.0 requirements: 57 total — all shipped
-- v2.0 requirements: 31 total (PKG ×6, CFG ×5, CWD ×4, INIT ×6, SCHED ×5, MIG ×5) — pending phase mapping by roadmapper
+- v1.0 requirements: 57 total — all mapped (Phases 1-5)
+- v2.0 requirements: 31 total (PKG ×6, CFG ×5, CWD ×4, INIT ×6, SCHED ×5, MIG ×5) — all mapped (Phases 6-9)
 - Mapped to phases (v1): 57
-- Unmapped (v2): 31 → roadmapper to assign
+- Mapped to phases (v2): 31
+- Unmapped: 0
 
-**v2.0 phase distribution:** TBD by gsd-roadmapper (continuing phase numbering from v1; v2 starts at Phase 6)
+**v2.0 phase distribution:**
+- Phase 6 (Wheel & Portable Config Foundation): 13 reqs — PKG-01..05, CFG-01..05, CWD-01..03
+- Phase 7 (Init Wizard): 6 reqs — INIT-01..06
+- Phase 8 (Scheduler Registration Subcommand): 6 reqs — CWD-04, SCHED-01..05
+- Phase 9 (v1→v2 Migration + Onboarding Docs): 6 reqs — PKG-06, MIG-01..05
 
 ---
 *Requirements defined: 2026-05-07 (v1.0)*
-*Last updated: 2026-05-18 — v2.0 (Packaged & Portable) requirements added; v1 "v2 Requirements (deferred)" section renamed to "Deferred Requirements (v3+)"; Outlook + cross-platform + internal feed added to Out of Scope*
+*Last updated: 2026-05-18 — v2.0 requirements mapped to Phases 6-9 by gsd-roadmapper*
