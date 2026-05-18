@@ -129,7 +129,13 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   3. A hand-written `%APPDATA%/work-journal/config.toml` containing ADO org/project/user, source paths and enable flags, journal output dir, timezone, schedule time, catchup window, and schema_version is loaded, validated by pydantic, and surfaced via `work-journal doctor` as an "effective config" block with sensitive values redacted
   4. A missing or malformed `config.toml` raises `ConfigMissing` or `ConfigInvalid` and surfaces through the existing failure-notify ladder with a remediation message that names `work-journal init` (not a Python stack trace), and a missing required env var (e.g., `OneDriveCommercial`) raises `MissingEnvVar` naming the variable
   5. Runtime resources (Copilot prompt template, PowerShell wrapper templates, config schema) load via `importlib.resources` from the installed wheel — verified by deleting the source checkout after install and confirming `work-journal dry-run --date YYYY-MM-DD` still succeeds against the installed wheel
-**Plans**: TBD
+**Plans**: 6 plans
+- [ ] 06-01-PLAN.md — Add ConfigMissing, ConfigInvalid, MissingEnvVar exception classes (CFG-04)
+- [ ] 06-02-PLAN.md — Rewrite config.py: pydantic v2 schema + TOML loader + env-var expansion (CFG-01, CFG-02, CFG-03, CFG-05, CWD-02)
+- [ ] 06-03-PLAN.md — Relocate runtime resources under src/work_journal/resources/ and migrate to importlib.resources (PKG-03, PKG-04)
+- [ ] 06-04-PLAN.md — CWD-independence audit + replace Config.from_env with Config.load() across all CLI subcommands (CWD-01, CWD-03, CFG-04)
+- [ ] 06-05-PLAN.md — Doctor: print effective-config TOML block + per-field validations (CFG-04)
+- [ ] 06-06-PLAN.md — Bump to 2.0.0, importlib.metadata version, wheel-build integration test (PKG-01, PKG-02, PKG-05)
 **UI hint**: no
 
 ### Phase 7: Init Wizard
@@ -180,7 +186,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 | 3. Filter + Summarize | 3/3 | Complete    | 2026-05-13 |
 | 4. Orchestration + Catch-up | 0/6 | Not started | - |
 | 5. Deployment + Polish | 5/5 | Complete   | 2026-05-15 |
-| 6. Wheel & Portable Config Foundation | 0/TBD | Not started | - |
+| 6. Wheel & Portable Config Foundation | 0/6 | Not started | - |
 | 7. Init Wizard | 0/TBD | Not started | - |
 | 8. Scheduler Registration Subcommand | 0/TBD | Not started | - |
 | 9. v1→v2 Migration + Teammate Onboarding Docs | 0/TBD | Not started | - |
