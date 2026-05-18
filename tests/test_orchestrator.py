@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -49,6 +49,11 @@ from work_journal.state.models import RunState
 # ---------------------------------------------------------------------------
 
 LA = ZoneInfo("America/Los_Angeles")
+
+# Opt-out sentinel for the orchestrator's DAILY_WRITE_CUTOFF today-gate.
+# All Phase 4 SC tests pre-date that gate and exercise specific times of day;
+# they must run as if there were no cutoff to verify their original semantics.
+_NO_CUTOFF = time(0, 0)
 
 
 def _make_cfg(local_tz: ZoneInfo = LA) -> Config:
@@ -201,7 +206,7 @@ def test_sc1_multi_day_catchup_chronological_with_7day_silent_skip(tmp_path: Pat
         run_copilot_fn=lambda prompt: _valid_copilot_payload(citation),
         append_day_fn=rec.append_day_fn,
         notify_failure_fn=rec.notify_failure_fn,
-        state_save_fn=rec.state_save_fn,
+        state_save_fn=rec.state_save_fn, cutoff_time=_NO_CUTOFF,
     )
 
     assert isinstance(result, RunResult)
@@ -265,7 +270,7 @@ def test_sc2_mid_window_failure_day3_leaves_days_12_written_state_at_eod2_resume
             # Use REAL writer so we exercise the markdown file end-to-end.
             append_day_fn=real_append_day,
             notify_failure_fn=rec.notify_failure_fn,
-            state_save_fn=rec.state_save_fn,
+            state_save_fn=rec.state_save_fn, cutoff_time=_NO_CUTOFF,
         )
 
     # RunAborted carries the breadcrumb fields per D-11.
@@ -323,7 +328,7 @@ def test_sc2_mid_window_failure_day3_leaves_days_12_written_state_at_eod2_resume
         run_copilot_fn=lambda prompt: _valid_copilot_payload(citation),
         append_day_fn=real_append_day,
         notify_failure_fn=rec2.notify_failure_fn,
-        state_save_fn=rec2.state_save_fn,
+        state_save_fn=rec2.state_save_fn, cutoff_time=_NO_CUTOFF,
     )
 
     assert result2.aborted is False
@@ -392,7 +397,7 @@ def test_sc3_idempotent_re_run_existing_header_is_noop(tmp_path: Path):
         run_copilot_fn=tracking_copilot,
         append_day_fn=real_append_day,
         notify_failure_fn=rec.notify_failure_fn,
-        state_save_fn=rec.state_save_fn,
+        state_save_fn=rec.state_save_fn, cutoff_time=_NO_CUTOFF,
     )
 
     assert result.aborted is False
@@ -459,7 +464,7 @@ def test_sc4_dst_boundary_6_30am_email_assigned_to_local_day():
         run_copilot_fn=lambda prompt: _valid_copilot_payload(citation),
         append_day_fn=recording_append,
         notify_failure_fn=rec.notify_failure_fn,
-        state_save_fn=rec.state_save_fn,
+        state_save_fn=rec.state_save_fn, cutoff_time=_NO_CUTOFF,
     )
 
     # Two distinct local-tz days: 2026-03-07 and 2026-03-08.
@@ -507,7 +512,7 @@ def test_d09_first_ever_run_is_today_only(tmp_path: Path, caplog):
         run_copilot_fn=lambda prompt: _valid_copilot_payload(_citation_for_session()),
         append_day_fn=rec.append_day_fn,
         notify_failure_fn=rec.notify_failure_fn,
-        state_save_fn=rec.state_save_fn,
+        state_save_fn=rec.state_save_fn, cutoff_time=_NO_CUTOFF,
     )
 
     # Exactly ONE day written — today, in local-tz.
@@ -550,7 +555,7 @@ def test_d02_single_source_failure_isolated_day_still_writes(tmp_path: Path):
         run_copilot_fn=lambda prompt: _valid_copilot_payload(citation),
         append_day_fn=rec.append_day_fn,
         notify_failure_fn=rec.notify_failure_fn,
-        state_save_fn=rec.state_save_fn,
+        state_save_fn=rec.state_save_fn, cutoff_time=_NO_CUTOFF,
     )
 
     assert result.aborted is False
@@ -625,7 +630,7 @@ def test_d03_d04_abort_classes_each_trigger_runaborted_with_single_notify(
             run_copilot_fn=fail_copilot,
             append_day_fn=fail_append,
             notify_failure_fn=rec.notify_failure_fn,
-            state_save_fn=rec.state_save_fn,
+            state_save_fn=rec.state_save_fn, cutoff_time=_NO_CUTOFF,
         )
 
     aborted = exc_info.value
@@ -676,7 +681,7 @@ def test_d03_authexpired_propagates_unwrapped_with_single_notify(tmp_path: Path)
             run_copilot_fn=auth_failing_copilot,
             append_day_fn=rec.append_day_fn,
             notify_failure_fn=rec.notify_failure_fn,
-            state_save_fn=rec.state_save_fn,
+            state_save_fn=rec.state_save_fn, cutoff_time=_NO_CUTOFF,
         )
 
     # AuthExpired propagates UNWRAPPED (D-03 explicit behavior).
@@ -685,3 +690,74 @@ def test_d03_authexpired_propagates_unwrapped_with_single_notify(tmp_path: Path)
     err, _run_id, _state = rec.notify_calls[0]
     assert isinstance(err, AuthExpired)
     assert not isinstance(err, RunAborted)
+
+
+# ---------------------------------------------------------------------------
+# Post-deployment fix (quick/260518-dwi): DAILY_WRITE_CUTOFF today-gate
+# ---------------------------------------------------------------------------
+from work_journal.orchestrator import DAILY_WRITE_CUTOFF, _compute_window
+
+
+def test_compute_window_excludes_today_before_cutoff():
+    """Wake-from-sleep at 9:30am Pacific (before 5:30pm cutoff): today must be
+    excluded from the window so the 5:30pm scheduled fire isn't pre-empted."""
+    # 9:30am Pacific = 16:30Z
+    now_utc = datetime(2026, 5, 18, 16, 30, tzinfo=timezone.utc)
+    # Last successful run: Friday 5/15 5:30pm Pacific = 5/16T00:30Z
+    last_run = datetime(2026, 5, 16, 0, 30, tzinfo=timezone.utc)
+    state = _make_state(last_run)
+    start_utc, end_utc, first_ever = _compute_window(state, _make_cfg(), now_utc, 7)
+    assert first_ever is False
+    # End must be at start-of-today-local (5/18 00:00 PDT = 5/18T07:00Z), NOT now_utc.
+    assert end_utc == datetime(2026, 5, 18, 7, 0, tzinfo=timezone.utc)
+    assert start_utc == last_run
+
+
+def test_compute_window_includes_today_at_or_after_cutoff():
+    """5:30pm scheduled fire (at cutoff): today must be included so the daily entry gets written."""
+    # 5:30pm Pacific = 00:30Z next day. Use 17:30 local exactly.
+    # 5/18 17:30 PDT = 5/19T00:30Z
+    now_utc = datetime(2026, 5, 19, 0, 30, tzinfo=timezone.utc)
+    last_run = datetime(2026, 5, 18, 16, 30, tzinfo=timezone.utc)  # this morning's wake
+    state = _make_state(last_run)
+    start_utc, end_utc, _ = _compute_window(state, _make_cfg(), now_utc, 7)
+    # At cutoff or later: end_utc is now_utc (today included).
+    assert end_utc == now_utc
+    assert start_utc == last_run
+
+
+def test_compute_window_cutoff_boundary_includes_today():
+    """At exactly DAILY_WRITE_CUTOFF (5:30pm local) today is included (>=)."""
+    # Exactly 17:30 PDT = 5/19T00:30Z; build via combine to be explicit.
+    local_at_cutoff = datetime.combine(date(2026, 5, 18), DAILY_WRITE_CUTOFF, tzinfo=LA)
+    now_utc = local_at_cutoff.astimezone(timezone.utc)
+    last_run = now_utc - timedelta(hours=8)
+    state = _make_state(last_run)
+    _start, end_utc, _ = _compute_window(state, _make_cfg(), now_utc, 7)
+    assert end_utc == now_utc  # not truncated
+
+
+def test_compute_window_pre_cutoff_first_ever_run_unchanged():
+    """D-09 first-ever-run path is NOT affected by the today-gate: a first-ever
+    run before 5:30pm still uses the today-only window so the user gets *some*
+    preview entry rather than nothing."""
+    now_utc = datetime(2026, 5, 18, 16, 30, tzinfo=timezone.utc)  # 9:30am PDT
+    state = _make_state(None)
+    start_utc, end_utc, first_ever = _compute_window(state, _make_cfg(), now_utc, 7)
+    assert first_ever is True
+    # End is now_utc (today included on first-ever-run, per D-09).
+    assert end_utc == now_utc
+
+
+def test_compute_window_pre_cutoff_degenerate_when_last_run_same_local_day():
+    """If last_successful_run was earlier today (same local day) and now is
+    before cutoff, truncating to start-of-today-local produces start>end;
+    _compute_window clamps so end>=start. Caller treats as no-op."""
+    # Both timestamps land on 5/18 PDT. Last run 8am PDT, now 10am PDT.
+    last_run = datetime(2026, 5, 18, 15, 0, tzinfo=timezone.utc)  # 8am PDT
+    now_utc = datetime(2026, 5, 18, 17, 0, tzinfo=timezone.utc)  # 10am PDT
+    state = _make_state(last_run)
+    start_utc, end_utc, _ = _compute_window(state, _make_cfg(), now_utc, 7)
+    # After truncate: end = 5/18 00:00 PDT = 5/18T07:00Z < start (5/18T15:00Z).
+    # Code clamps end up to start; downstream partition treats start>=end as no-op.
+    assert end_utc >= start_utc

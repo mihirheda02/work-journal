@@ -24,7 +24,7 @@ Key invariants (from 04-CONTEXT.md):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Literal
 
@@ -67,6 +67,14 @@ EVENT_DAY_IDEMPOTENT_SKIP = "orchestrator.day.idempotent_skip"
 EVENT_DAY_END = "orchestrator.day.end"
 EVENT_ABORT = "orchestrator.abort"
 EVENT_RUN_END = "orchestrator.run.end"
+
+# DEPLOY-03 / post-deployment fix: when the catch-up run fires before the
+# scheduled daily-task time (e.g., wake-from-sleep at 9:30am surfacing a
+# missed 5:30pm Friday task), exclude today from the partition. Today's
+# entry is owned by the 5:30pm scheduled fire; a pre-cutoff catch-up that
+# wrote an empty 5/18 would then idempotent-skip the real 5:30pm run and
+# lose the day's work. Matches install.ps1's `-Daily -At 5:30PM` trigger.
+DAILY_WRITE_CUTOFF = time(17, 30)
 
 # OneDrive Files-On-Demand hydration error number; same value as
 # journal.writer.ONEDRIVE_HYDRATING_ERRNO. Kept inline so the orchestrator
@@ -211,11 +219,24 @@ def run_one_day(
 
 
 def _compute_window(
-    state: RunState, cfg: Config, now_utc: datetime, max_catchup_days: int
+    state: RunState,
+    cfg: Config,
+    now_utc: datetime,
+    max_catchup_days: int,
+    cutoff_time: time = DAILY_WRITE_CUTOFF,
 ) -> tuple[datetime, datetime, bool]:
-    """Compute (start_utc, end_utc, first_ever_run) per D-09 + STATE-05."""
+    """Compute (start_utc, end_utc, first_ever_run) per D-09 + STATE-05.
+
+    Today-gate (post-deployment fix): if `now_local.time() < cutoff_time`,
+    truncate the window to end at start-of-today-local (in UTC) so today is
+    excluded from partition. Prevents wake-from-sleep catch-up from writing
+    an empty entry for today that would then idempotent-skip the real
+    5:30pm scheduled run. Pass `cutoff_time=time(0, 0)` to disable (used
+    by unit tests that exercise time-of-day-specific behaviors).
+    """
     if state.last_successful_run_utc is None:
-        # D-09: today-only in local-tz containing now_utc.
+        # D-09: today-only in local-tz containing now_utc. First-ever-run
+        # ignores the cutoff so the user gets a preview entry on bootstrap.
         today_local = now_utc.astimezone(cfg.local_tz).date()
         start_local = datetime.combine(
             today_local, datetime.min.time(), tzinfo=cfg.local_tz
@@ -229,7 +250,34 @@ def _compute_window(
     start_utc, end_utc = clamp_to_max_days(
         state.last_successful_run_utc, now_utc, max_days=max_catchup_days
     )
+    end_utc = _truncate_end_to_today_cutoff(end_utc, cfg, cutoff_time)
+    # Guard: degenerate window after truncation (e.g., last_run was earlier
+    # the same local day, before cutoff). Caller treats start>=end as a no-op.
+    if end_utc < start_utc:
+        end_utc = start_utc
     return start_utc, end_utc, False
+
+
+def _truncate_end_to_today_cutoff(
+    end_utc: datetime, cfg: Config, cutoff_time: time
+) -> datetime:
+    """If now_local is before `cutoff_time`, drop today's portion of the
+    window so partition_by_local_day does not emit a chunk for today.
+
+    Returns end_utc unchanged when now_local is at/after the cutoff (the
+    scheduled 5:30pm fire path: today belongs in the partition), or when
+    `cutoff_time == time(0, 0)` (disabled).
+    """
+    if cutoff_time == time(0, 0):
+        return end_utc
+    end_local = end_utc.astimezone(cfg.local_tz)
+    if end_local.time() >= cutoff_time:
+        return end_utc
+    today_local = end_local.date()
+    start_of_today_local = datetime.combine(
+        today_local, datetime.min.time(), tzinfo=cfg.local_tz
+    )
+    return start_of_today_local.astimezone(timezone.utc)
 
 
 def run_catchup(
@@ -245,6 +293,7 @@ def run_catchup(
     notify_failure_fn: Callable[..., Any] = notify_failure,
     state_save_fn: Callable[[RunState], None] = state_save,
     max_catchup_days: int = DEFAULT_MAX_CATCHUP_DAYS,
+    cutoff_time: time = DAILY_WRITE_CUTOFF,
 ) -> RunResult:
     """Drive the per-day pipeline over the catch-up window.
 
@@ -260,7 +309,7 @@ def run_catchup(
     root = onedrive_root if onedrive_root is not None else resolve_onedrive_root()
 
     start_utc, end_utc, first_ever_run = _compute_window(
-        state, cfg, now_utc, max_catchup_days
+        state, cfg, now_utc, max_catchup_days, cutoff_time
     )
 
     chunks = partition_by_local_day(start_utc, end_utc, cfg.local_tz)
