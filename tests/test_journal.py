@@ -162,3 +162,64 @@ def test_idempotency_check_is_line_anchored(tmp_path: Path):
     content = target.read_text(encoding="utf-8")
     # Two occurrences now: one inside body, one as real header
     assert content.count("## 2026-05-07") >= 1
+
+
+# ---- JOUR-09 (post-deployment): chronological insertion (fixes catch-up out-of-order bug) ----
+
+
+def test_splice_appends_when_new_day_is_newest(tmp_path: Path):
+    target = tmp_path / "work-journal" / "2026" / "05.md"
+    assert append_day(target, date(2026, 5, 9), "nine.") is True
+    assert append_day(target, date(2026, 5, 10), "ten.") is True
+    content = target.read_text(encoding="utf-8")
+    assert content.index("## 2026-05-09") < content.index("## 2026-05-10")
+
+
+def test_splice_inserts_oldest_at_start(tmp_path: Path):
+    """5/8 written after 5/9 must land BEFORE it in the file (the real catch-up bug)."""
+    target = tmp_path / "work-journal" / "2026" / "05.md"
+    assert append_day(target, date(2026, 5, 9), "nine.") is True
+    assert append_day(target, date(2026, 5, 8), "eight.") is True
+    content = target.read_text(encoding="utf-8")
+    assert content.index("## 2026-05-08") < content.index("## 2026-05-09")
+    # Sanity: both bodies present and intact
+    assert "eight." in content and "nine." in content
+
+
+def test_splice_inserts_middle_in_order(tmp_path: Path):
+    target = tmp_path / "work-journal" / "2026" / "05.md"
+    assert append_day(target, date(2026, 5, 9), "nine.") is True
+    assert append_day(target, date(2026, 5, 11), "eleven.") is True
+    # Out-of-order arrival; should slot between
+    assert append_day(target, date(2026, 5, 10), "ten.") is True
+    content = target.read_text(encoding="utf-8")
+    i9 = content.index("## 2026-05-09")
+    i10 = content.index("## 2026-05-10")
+    i11 = content.index("## 2026-05-11")
+    assert i9 < i10 < i11
+    # Blank-line separator preserved
+    assert "nine.\n\n## 2026-05-10" in content
+    assert "ten.\n\n## 2026-05-11" in content
+
+
+def test_splice_into_empty_file(tmp_path: Path):
+    target = tmp_path / "work-journal" / "2026" / "05.md"
+    assert append_day(target, date(2026, 5, 7), "first.") is True
+    content = target.read_text(encoding="utf-8")
+    # No leading blank line; body present
+    assert content.startswith("## 2026-05-07\n")
+    assert "first." in content
+
+
+def test_splice_preserves_idempotency_for_out_of_order_repeat(tmp_path: Path):
+    """An out-of-order insert that lands the new section between two existing
+    headers must not re-insert if the date is later re-attempted."""
+    target = tmp_path / "work-journal" / "2026" / "05.md"
+    assert append_day(target, date(2026, 5, 9), "nine.") is True
+    assert append_day(target, date(2026, 5, 11), "eleven.") is True
+    assert append_day(target, date(2026, 5, 10), "ten.") is True
+    # Retry 5/10 — must no-op
+    assert append_day(target, date(2026, 5, 10), "ten-again.") is False
+    content = target.read_text(encoding="utf-8")
+    assert content.count("## 2026-05-10") == 1
+    assert "ten-again." not in content
