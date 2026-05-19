@@ -44,8 +44,8 @@ Validated end-to-end via live smoke against real corp tenant + Copilot CLI 1.0.3
 - [ ] CLI commands resolve config, OneDrive, and state paths correctly when invoked from any working directory (not only repo root)
 - [ ] Project builds a wheel artifact (`python -m build`) that teammates install via `pipx install ./work_journal-*.whl`
 - [ ] Per-user configuration lives in `%APPDATA%/work-journal/config.toml` and supersedes any in-repo `.env`/dev-only config
-- [ ] `work-journal init` interactive wizard collects: ADO org/project/user, Claude sessions path (optional), Copilot sessions path, journal output folder, schedule time (HH:MM local), timezone (IANA), catch-up window cap
-- [ ] Bootstrap explicitly toggles each source on/off per teammate; disabled or absent-path sources are skipped silently at runtime
+- [x] `work-journal init` interactive wizard collects: ADO org/project/user, Claude sessions path (optional), Copilot sessions path, journal output folder, schedule time (HH:MM local), timezone (IANA), catch-up window cap *(v2 Phase 7 — 2026-05-19; INIT-01..06 satisfied, real-laptop smoke gate passed)*
+- [x] Bootstrap explicitly toggles each source on/off per teammate; disabled or absent-path sources are skipped silently at runtime *(v2 Phase 7 — 2026-05-19)*
 - [ ] `work-journal install-schedule` creates/updates the daily Task Scheduler entry from config values (no manual XML or schtasks UI)
 - [ ] Existing v1 install (Mihir's machine) migrates in place on first v2 run — state file preserved, new config.toml written from v1 environment + defaults
 
@@ -129,4 +129,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-18 — milestone v2.0 (Packaged & Portable) started*
+*Last updated: 2026-05-19 — Phase 7 (init wizard) complete; INIT-01..06 validated end-to-end including real-laptop smoke gate*
