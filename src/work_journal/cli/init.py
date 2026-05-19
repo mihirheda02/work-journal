@@ -1,8 +1,12 @@
 """`work-journal init`: interactive wizard for config.toml (INIT-01..06).
 
 Plan 02 implements the wizard core for INIT-01..05 + D-15 (Ctrl-C abort) +
-D-16 (silent mkdir + stale tmp cleanup). `--reconfigure` (INIT-06) is wired
-by Plan 03 — this module raises NotImplementedError when reconfigure=True.
+D-16 (silent mkdir + stale tmp cleanup). Plan 03 wires `--reconfigure`
+(INIT-06): load current config, coerce pydantic types into questionary-native
+shapes, thread `current` into every prompt as both `[current: X]` annotation
+and `default=` value (D-09); flip-enabled preserves the inert sessions_path
+in the rendered TOML (D-10); every field is re-validated even on hit-enter
+(D-11 — emerges naturally because validators re-run regardless of equality).
 
 Decision map:
 - D-04: ADO probe retry loop capped at MAX_ADO_PROBE_RETRIES=3
@@ -26,6 +30,7 @@ import importlib.resources
 import os
 import re
 import sys
+import tomllib
 import zoneinfo
 from pathlib import Path
 from typing import Any
@@ -74,7 +79,11 @@ def _b(v: bool) -> str:
     return "true" if v else "false"
 
 
-def _render_toml(answers: dict[str, Any]) -> str:
+def _render_toml(
+    answers: dict[str, Any],
+    *,
+    inert_paths: dict[str, str | None] | None = None,
+) -> str:
     """Hand-render config.toml from the wizard answers dict (Pattern C).
 
     Keys consumed from `answers`:
@@ -85,6 +94,14 @@ def _render_toml(answers: dict[str, Any]) -> str:
       journal_timezone (non-empty IANA string)
       schedule_daily_time
       catchup_window_days (int)
+
+    `inert_paths` (Plan 03 / D-10): optional preservation hook for the
+    reconfigure path. When a source is `enabled=false` AND `inert_paths`
+    carries a non-empty value for that source, the prior `sessions_path`
+    is EMITTED into the rendered TOML even though enabled=false. This lets
+    a user flip a source off without losing the path string for a future
+    re-enable. Defaults to None (fresh-init path): the historical
+    omit-on-disabled behavior is preserved exactly.
     """
     lines: list[str] = []
     lines.append("schema_version = 1")
@@ -99,11 +116,20 @@ def _render_toml(answers: dict[str, Any]) -> str:
     if answers["claude_enabled"]:
         # D-07 + Phase 6 D-05: sessions_path emitted ONLY when enabled=true.
         lines.append(f"sessions_path = {_q(answers['claude_sessions_path'])}")
+    elif inert_paths is not None:
+        inert = inert_paths.get("claude")
+        if inert:
+            # D-10: preserve prior on-disk sessions_path even though enabled=false.
+            lines.append(f"sessions_path = {_q(inert)}")
     lines.append("")
     lines.append("[copilot]")
     lines.append(f"enabled = {_b(answers['copilot_enabled'])}")
     if answers["copilot_enabled"]:
         lines.append(f"sessions_path = {_q(answers['copilot_sessions_path'])}")
+    elif inert_paths is not None:
+        inert = inert_paths.get("copilot")
+        if inert:
+            lines.append(f"sessions_path = {_q(inert)}")
     lines.append("")
     lines.append("[journal]")
     # Pitfall 4: write the LITERAL template string (e.g. "${OneDriveCommercial}/...")
@@ -510,6 +536,81 @@ def _prompt_catchup_days(current: str | None = None) -> int:
 # ---------------------------------------------------------------------------
 
 
+def _load_current_for_reconfigure() -> dict[str, Any]:
+    """Build the `current` pre-fill dict for `--reconfigure` (D-09 + Plan 03).
+
+    Cross-plan coercion contract (revision-2): pydantic-native types are
+    coerced HERE into questionary-native shapes BEFORE threading into the
+    `_prompt_*` helpers, so the helpers stay single-purpose (accept the
+    shape they emit):
+
+      bool  -> "Yes" / "No"   (for select prompts: claude_enabled, copilot_enabled)
+      int   -> str            (for text prompt: catchup_window_days)
+      Path  -> str            (for text prompts: sessions paths)
+      str   -> pass-through   (everything else)
+
+    Pitfall 4 reminder: `journal_output_dir` MUST be the LITERAL UNRESOLVED
+    template string from the on-disk TOML (e.g. `${OneDriveCommercial}/wj`),
+    NOT the post-expansion `cfg.journal_output_dir_resolved` Path. We re-read
+    the raw TOML via `tomllib.loads(...)` to recover that string.
+
+    Failure modes:
+      - config file missing -> WizardAborted (no-config-to-reconfigure)
+      - config file present but parse/validate fails -> propagates the
+        underlying ConfigInvalid/MissingEnvVar through the central handler
+        (D-11 spirit: catch corruption early).
+    """
+    target = default_config_path()
+    if not target.exists():
+        print(
+            "no config to reconfigure; run `work-journal init` to create one",
+            file=sys.stderr,
+        )
+        raise WizardAborted("no config to reconfigure")
+
+    # Validate the existing config parses cleanly (D-11 spirit). Let any
+    # ConfigInvalid / MissingEnvVar propagate so the user sees the real
+    # corruption error and can fix it before re-prompting overwrites it.
+    cfg = Config.load()
+
+    # Re-read raw TOML to recover the LITERAL unresolved journal.output_dir
+    # template string (Pitfall 4). cfg.journal.output_dir is the raw string
+    # too — but we re-parse to be explicit about what we want and to avoid
+    # any future drift in Config's field semantics.
+    raw = tomllib.loads(target.read_text(encoding="utf-8"))
+    journal_output_dir_literal = raw.get("journal", {}).get("output_dir", "")
+
+    current: dict[str, Any] = {
+        "ado_org": cfg.ado.org,
+        "ado_project": cfg.ado.project,
+        "ado_user_email": cfg.ado.user_email,
+        # Coerce bool -> "Yes"/"No" for the select prompt helper.
+        "claude_enabled": "Yes" if cfg.claude.enabled else "No",
+        # Coerce Path -> str (forward-slash normalized via str()); None passes through.
+        "claude_sessions_path": (
+            str(cfg.claude.sessions_path).replace("\\", "/")
+            if cfg.claude.sessions_path
+            else None
+        ),
+        "copilot_enabled": "Yes" if cfg.copilot.enabled else "No",
+        "copilot_sessions_path": (
+            str(cfg.copilot.sessions_path).replace("\\", "/")
+            if cfg.copilot.sessions_path
+            else None
+        ),
+        # LITERAL template string — Pitfall 4 (never the resolved Path).
+        "journal_output_dir": journal_output_dir_literal,
+        # cfg.journal.timezone is the on-disk value (may be None); fall back
+        # to the loader-resolved IANA name so the prompt has a real default.
+        "journal_timezone": cfg.journal.timezone or str(cfg.local_tz),
+        "schedule_daily_time": cfg.schedule.daily_time,
+        # Coerce int -> str for the questionary.text catchup prompt default.
+        "catchup_window_days": str(cfg.catchup.window_days),
+    }
+    log.info("init.reconfigure_loaded_current", fields=sorted(current.keys()))
+    return current
+
+
 def _run_wizard(*, reconfigure: bool, current: dict[str, Any] | None) -> int:
     """Walk the 9-prompt sequence in INIT-01 order; atomically write config.toml."""
     target = default_config_path()
@@ -517,7 +618,8 @@ def _run_wizard(*, reconfigure: bool, current: dict[str, Any] | None) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     _cleanup_stale_tmps(target)
 
-    # INIT-06 no-clobber default (Plan 03 refactors when --reconfigure is wired).
+    # INIT-06 no-clobber default — only fires for plain `init` (NOT reconfigure).
+    # In the reconfigure branch the user explicitly asked to overwrite.
     if target.exists() and not reconfigure:
         print(
             f"config exists at {target}; use `init --reconfigure` to overwrite",
@@ -530,7 +632,8 @@ def _run_wizard(*, reconfigure: bool, current: dict[str, Any] | None) -> int:
     log.info("init.start", reconfigure=reconfigure, write_default=False)
 
     answers: dict[str, Any] = {}
-    # Steps 1-3 (ADO triple + probe) — composite per D-04 retry loop.
+    # Steps 1-3 (ADO triple + probe) — composite per D-04 retry loop. D-11:
+    # the probe fires on every reconfigure run, even when the org is unchanged.
     ado = _prompt_ado_with_probe(current=current)
     answers.update(ado)
     # Step 4-5: claude
@@ -560,9 +663,29 @@ def _run_wizard(*, reconfigure: bool, current: dict[str, Any] | None) -> int:
         current.get("catchup_window_days")
     )
 
-    rendered = _render_toml(answers)
+    # D-10 inert-path preservation (reconfigure only): when a source was
+    # flipped from enabled=true to enabled=false (or was already false with a
+    # stale on-disk path), preserve the inert sessions_path in the rendered
+    # TOML. Fresh-init runs (reconfigure=False) pass inert_paths=None so the
+    # standard omit-on-disabled behavior is retained exactly.
+    inert_paths: dict[str, str | None] | None = None
+    if reconfigure and current:
+        inert_paths = {
+            "claude": (
+                current.get("claude_sessions_path")
+                if not answers["claude_enabled"]
+                else None
+            ),
+            "copilot": (
+                current.get("copilot_sessions_path")
+                if not answers["copilot_enabled"]
+                else None
+            ),
+        }
+
+    rendered = _render_toml(answers, inert_paths=inert_paths)
     written = _write_config_atomic(rendered)
-    log.info("init.config_written", path=str(written))
+    log.info("init.config_written", path=str(written), reconfigure=reconfigure)
     print(f"\nConfig written to {written}. Run `work-journal doctor` to verify.")
     return 0
 
@@ -575,8 +698,16 @@ def cmd_init(
 ) -> int:
     """Entry point: route to template emission, wizard, or reconfigure (Plan 03)."""
     if reconfigure:
-        # Plan 03 wires reconfigure (load current config, pre-fill, re-prompt).
-        raise NotImplementedError("Plan 03 implements --reconfigure")
+        try:
+            current = _load_current_for_reconfigure()
+            return _run_wizard(reconfigure=True, current=current)
+        except KeyboardInterrupt:
+            # D-15 parity: Ctrl-C mid-reconfigure -> clean abort, no draft.
+            target = default_config_path()
+            _cleanup_stale_tmps(target)
+            print("Aborted, no config written", file=sys.stderr)
+            log.info("init.aborted_ctrl_c", phase="reconfigure")
+            return 1
 
     if write_default:
         try:

@@ -17,6 +17,7 @@ import importlib.resources
 import os
 import tomllib
 from dataclasses import dataclass
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
@@ -584,3 +585,355 @@ def test_ado_org_rejects_slash_and_whitespace(
     assert isinstance(validate("evil/org"), str)
     assert isinstance(validate("has space"), str)
     assert validate("myorg") is True
+
+
+# ---------------------------------------------------------------------------
+# Plan 03: reconfigure / D-09 / D-10 / D-11 + SC #1 init->doctor E2E
+# ---------------------------------------------------------------------------
+
+
+class _RecordingFakeQuestionary:
+    """Wraps the scripted-answer protocol of FakeQuestionary but also records
+    each prompt's (label, default) tuple — so reconfigure tests can assert
+    the `[current: X]` annotation + `default=` pre-fill (D-09)."""
+
+    def __init__(self, answers: list[Any]) -> None:
+        self._inner = FakeQuestionary(answers)
+        self.recorded: list[tuple[str, Any]] = []
+
+    def text(
+        self,
+        label: str = "",
+        default: Any = "",
+        validate: Any = None,
+        *_a: Any,
+        **_kw: Any,
+    ) -> Any:
+        self.recorded.append((label, default))
+        return self._inner.text(label, default=default, validate=validate)
+
+    def select(
+        self,
+        label: str = "",
+        choices: Any = None,
+        default: Any = "",
+        *_a: Any,
+        **_kw: Any,
+    ) -> Any:
+        self.recorded.append((label, default))
+        return self._inner.select(label, choices=choices, default=default)
+
+    def confirm(
+        self,
+        label: str = "",
+        default: Any = True,
+        *_a: Any,
+        **_kw: Any,
+    ) -> Any:
+        self.recorded.append((label, default))
+        return self._inner.confirm(label, default=default)
+
+
+def _write_seed_config(
+    tmp_state_dir: Path,
+    *,
+    claude_enabled: bool = True,
+    claude_sessions_path: Path | None = None,
+    copilot_enabled: bool = True,
+    copilot_sessions_path: Path | None = None,
+    journal_output_dir: str = "${OneDriveCommercial}/work-journal",
+    timezone: str = "UTC",
+) -> Path:
+    """Write a seed config.toml at default_config_path() for reconfigure tests."""
+    target = default_config_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    def _path_line(p: Path | None) -> str:
+        if p is None:
+            return ""
+        return f'sessions_path = "{str(p).replace(chr(92), "/")}"'
+
+    text = (
+        "schema_version = 1\n\n"
+        "[ado]\n"
+        'org = "myorg"\n'
+        'project = "MyProject"\n'
+        'user_email = "test@example.com"\n\n'
+        f"[claude]\n"
+        f"enabled = {str(claude_enabled).lower()}\n"
+        f"{_path_line(claude_sessions_path)}\n\n"
+        f"[copilot]\n"
+        f"enabled = {str(copilot_enabled).lower()}\n"
+        f"{_path_line(copilot_sessions_path)}\n\n"
+        "[journal]\n"
+        f'output_dir = "{journal_output_dir}"\n'
+        f'timezone = "{timezone}"\n\n'
+        "[schedule]\n"
+        'daily_time = "17:30"\n\n'
+        "[catchup]\n"
+        "window_days = 7\n"
+    )
+    target.write_text(text, encoding="utf-8")
+    return target
+
+
+def test_reconfigure_threads_bool_as_yes_no(
+    tmp_state_dir: Path,
+    fake_onedrive: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """REVISION-2 / checker warning 2: cross-plan coercion contract.
+
+    `_load_current_for_reconfigure` MUST coerce pydantic-native types into
+    the questionary-native shapes the prompt helpers expect — bool to
+    'Yes'/'No' for select prompts, int to str for the text catchup prompt.
+    Proves the coercion happens caller-side (not in helpers).
+    """
+    (fake_onedrive / "work-journal").mkdir(parents=True, exist_ok=True)
+    _write_seed_config(
+        tmp_state_dir,
+        claude_enabled=False,
+        copilot_enabled=False,
+        journal_output_dir=str(fake_onedrive / "work-journal").replace("\\", "/"),
+    )
+
+    from work_journal.cli.init import _load_current_for_reconfigure, _prompt_claude_enabled
+
+    current = _load_current_for_reconfigure()
+    # bool -> "No" (NOT False)
+    assert current["claude_enabled"] == "No"
+    assert current["copilot_enabled"] == "No"
+    # int -> "7" (NOT 7)
+    assert current["catchup_window_days"] == "7"
+    assert isinstance(current["catchup_window_days"], str)
+
+    # Now prove the helper accepts the coerced shape and threads it as
+    # questionary's default= kwarg.
+    captured: dict[str, Any] = {}
+
+    class _CaptureFake:
+        def select(self, label: str, choices: Any = None, default: Any = "") -> Any:
+            captured["default"] = default
+            captured["label"] = label
+            return _ScriptedPrompt("No")
+
+        def text(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+        def confirm(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+    monkeypatch.setattr(init_mod, "questionary", _CaptureFake())
+    result = _prompt_claude_enabled(current="No")
+    assert result is False  # helper returns bool
+    # default= was passed as the questionary-native string "No" (not bool False)
+    assert captured["default"] == "No"
+    assert isinstance(captured["default"], str)
+
+
+def test_reconfigure_pre_fills_current_values(
+    tmp_state_dir: Path,
+    fake_onedrive: Path,
+    mock_ado_probe: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """INIT-06 + D-09: every prompt label contains `[current: X]`; default= is
+    the current value; hit-enter round-trip changes nothing meaningful."""
+    (fake_onedrive / "work-journal").mkdir(parents=True, exist_ok=True)
+    claude_dir, copilot_dir = _make_default_paths(tmp_state_dir)
+    _write_seed_config(
+        tmp_state_dir,
+        claude_enabled=True,
+        claude_sessions_path=claude_dir,
+        copilot_enabled=True,
+        copilot_sessions_path=copilot_dir,
+        journal_output_dir="${OneDriveCommercial}/work-journal",
+        timezone="UTC",
+    )
+
+    # Hit-enter on every prompt = answer with the CURRENT value.
+    answers = _happy_answers(claude_dir=claude_dir, copilot_dir=copilot_dir)
+    recording = _RecordingFakeQuestionary(answers)
+    monkeypatch.setattr(init_mod, "questionary", recording)
+
+    rc = cmd_init("t", reconfigure=True)
+    assert rc == 0
+
+    # At least 5 prompts must have non-empty default= matching the current value.
+    nonempty = [(lbl, dflt) for (lbl, dflt) in recording.recorded if dflt not in ("", None)]
+    assert len(nonempty) >= 5, f"expected >=5 default= values, got {nonempty}"
+
+    # At least 5 labels must include the `[current: ` annotation (D-09).
+    annotated = [lbl for (lbl, _) in recording.recorded if "[current: " in lbl]
+    assert len(annotated) >= 5, (
+        f"expected >=5 labels with [current: annotation, got "
+        f"{[lbl for lbl, _ in recording.recorded]}"
+    )
+
+    # Round-trip: hit-enter changed nothing visible — written config still parses.
+    cfg = Config.load()
+    assert cfg.ado.org == "myorg"
+    assert cfg.claude.enabled is True
+    assert cfg.copilot.enabled is True
+    assert cfg.catchup.window_days == 7
+
+
+def test_reconfigure_flip_claude_enabled_preserves_inert_sessions_path(
+    tmp_state_dir: Path,
+    fake_onedrive: Path,
+    mock_ado_probe: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D-10: flipping claude.enabled true->false preserves the prior
+    sessions_path in the rendered TOML as an inert value."""
+    (fake_onedrive / "work-journal").mkdir(parents=True, exist_ok=True)
+    claude_dir, copilot_dir = _make_default_paths(tmp_state_dir)
+    _write_seed_config(
+        tmp_state_dir,
+        claude_enabled=True,
+        claude_sessions_path=claude_dir,
+        copilot_enabled=True,
+        copilot_sessions_path=copilot_dir,
+        journal_output_dir="${OneDriveCommercial}/work-journal",
+    )
+
+    # Scripted answers: keep ADO triple, flip claude -> "No" (skip claude path
+    # prompt entirely since enabled=false), keep copilot, keep journal, keep tz/schedule/catchup.
+    answers = [
+        "myorg", "MyProject", "test@example.com",
+        "No",                            # claude_enabled flip
+        # NO claude_sessions_path slot — wizard skips it when disabled.
+        "Yes", str(copilot_dir),
+        "${OneDriveCommercial}/work-journal",
+        "UTC", "17:30", "7",
+    ]
+    fake = FakeQuestionary(answers)
+    monkeypatch.setattr(init_mod, "questionary", fake)
+
+    rc = cmd_init("t", reconfigure=True)
+    assert rc == 0
+
+    raw_text = default_config_path().read_text(encoding="utf-8")
+    expected_inert = str(claude_dir).replace("\\", "/")
+    assert "[claude]" in raw_text
+    assert "enabled = false" in raw_text
+    # Inert path preserved in the rendered TOML.
+    assert f'sessions_path = "{expected_inert}"' in raw_text, (
+        f"expected inert claude sessions_path in rendered TOML; got:\n{raw_text}"
+    )
+
+    # Pydantic accepts a sessions_path under enabled=false (model_validator
+    # only enforces the inverse direction).
+    cfg = Config.load()
+    assert cfg.claude.enabled is False
+    assert cfg.claude.sessions_path == Path(expected_inert)
+
+
+def test_reconfigure_always_validates_kept_values(
+    tmp_state_dir: Path,
+    fake_onedrive: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D-11: every field is re-validated on every reconfigure run, even when
+    the user hits Enter to keep the current value. Proven for ADO via the
+    probe firing unconditionally; for tz via ZoneInfo() re-parse."""
+    import zoneinfo as _zoneinfo
+
+    (fake_onedrive / "work-journal").mkdir(parents=True, exist_ok=True)
+    claude_dir, copilot_dir = _make_default_paths(tmp_state_dir)
+    _write_seed_config(
+        tmp_state_dir,
+        claude_enabled=True,
+        claude_sessions_path=claude_dir,
+        copilot_enabled=True,
+        copilot_sessions_path=copilot_dir,
+        journal_output_dir="${OneDriveCommercial}/work-journal",
+        timezone="UTC",
+    )
+
+    from unittest.mock import MagicMock
+    probe_mock = MagicMock(return_value=None)
+    monkeypatch.setattr(init_mod, "_probe_ado", probe_mock)
+
+    answers = _happy_answers(claude_dir=claude_dir, copilot_dir=copilot_dir)
+    monkeypatch.setattr(init_mod, "questionary", FakeQuestionary(answers))
+
+    rc = cmd_init("t", reconfigure=True)
+    assert rc == 0
+
+    # D-11: probe MUST have fired even though the org is unchanged from current.
+    assert probe_mock.call_count >= 1, (
+        f"_probe_ado should re-run on reconfigure (D-11); call_count={probe_mock.call_count}"
+    )
+
+    # Timezone validator runs: the returned value must round-trip through ZoneInfo.
+    cfg = Config.load()
+    _zoneinfo.ZoneInfo(cfg.local_tz.key)  # raises if invalid; proves the value is real
+
+
+def test_init_then_doctor_green(
+    tmp_state_dir: Path,
+    fake_onedrive: Path,
+    mock_ado_probe: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ROADMAP SC #1 (E2E): fresh `cmd_init` happy-path -> `cmd_doctor` exits 0.
+
+    Mocks every external dependency at its boundary:
+      - ADO connectionData probe (httpx.get in doctor module) -> 200 OK
+      - az token (auth.get_token) -> fake string
+      - Copilot CLI (shutil.which) -> fake path
+      - OneDrive (via fake_onedrive fixture + pre-created subdir)
+      - state.load -> RunState with recent successful run
+    """
+    from datetime import datetime
+
+    import work_journal.auth as auth_mod
+    import work_journal.cli.doctor as doctor_mod
+    import work_journal.state as state_mod
+    from work_journal.cli.doctor import cmd_doctor
+    from work_journal.state.models import RunState
+
+    # OneDrive output dir pre-created so the wizard's D-06 prompt is bypassed.
+    (fake_onedrive / "work-journal").mkdir(parents=True, exist_ok=True)
+    claude_dir, copilot_dir = _make_default_paths(tmp_state_dir)
+
+    # Stage 1: cmd_init happy-path.
+    fake = FakeQuestionary(_happy_answers(claude_dir=claude_dir, copilot_dir=copilot_dir))
+    monkeypatch.setattr(init_mod, "questionary", fake)
+    assert cmd_init("r1", write_default=False, reconfigure=False) == 0
+    assert default_config_path().exists()
+
+    # Stage 2: mock every external dep that cmd_doctor reaches.
+    monkeypatch.setattr(auth_mod, "get_token", lambda resource: "fake-token")
+
+    def _fake_state_load() -> RunState:
+        return RunState(
+            schema_version=1,
+            last_successful_run_utc=datetime(2026, 5, 18, 12, 0, tzinfo=UTC),
+        )
+
+    monkeypatch.setattr(state_mod, "load", _fake_state_load)
+    monkeypatch.setattr(doctor_mod.state, "load", _fake_state_load)
+
+    # shutil.which("copilot") -> a real-looking string so the CLI check passes.
+    import shutil as _shutil
+    monkeypatch.setattr(_shutil, "which", lambda name: f"/fake/bin/{name}")
+    # doctor imports shutil at module level; the above monkeypatch hits the
+    # module attribute directly.
+    monkeypatch.setattr(doctor_mod, "shutil", _shutil)
+
+    # ADO connectionData probe via httpx.get in the doctor module.
+    class _OkResp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {"authenticatedUser": {"providerDisplayName": "test"}}
+
+    monkeypatch.setattr(doctor_mod.httpx, "get", lambda *a, **kw: _OkResp())
+
+    # Stage 3: cmd_doctor exits 0 (SC #1 — fresh wizard produces a doctor-green config).
+    rc = cmd_doctor("r2", test_notify=False, as_json=True)
+    assert rc == 0, "cmd_doctor must exit 0 immediately after a fresh wizard run (SC #1)"
+
