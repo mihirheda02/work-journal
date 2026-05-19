@@ -172,6 +172,10 @@ def test_doctor_health_report_exit_codes(
         "work_journal.cli.doctor.shutil.which",
         lambda name: "C:\\path\\to\\copilot.exe",
     )
+    # Plan 06-05: stub the new ADO probe (D-13)
+    _ok = MagicMock()
+    _ok.raise_for_status = MagicMock()
+    monkeypatch.setattr("work_journal.cli.doctor.httpx.get", lambda *a, **kw: _ok)
 
     rc = main(["doctor"])
     out = capsys.readouterr().out
@@ -211,6 +215,10 @@ def test_doctor_json_output(
     monkeypatch.setattr(
         "work_journal.cli.doctor.shutil.which", lambda name: "/copilot"
     )
+    # Plan 06-05: stub the new ADO probe (D-13)
+    _ok = MagicMock()
+    _ok.raise_for_status = MagicMock()
+    monkeypatch.setattr("work_journal.cli.doctor.httpx.get", lambda *a, **kw: _ok)
 
     rc = main(["doctor", "--json"])
     out = capsys.readouterr().out
@@ -257,6 +265,10 @@ def test_doctor_local_tz_check_ok(
     monkeypatch.setattr(
         "work_journal.cli.doctor.shutil.which", lambda name: "/copilot"
     )
+    # Plan 06-05: stub the new ADO probe (D-13)
+    _ok = MagicMock()
+    _ok.raise_for_status = MagicMock()
+    monkeypatch.setattr("work_journal.cli.doctor.httpx.get", lambda *a, **kw: _ok)
     # Rewrite the autoseed config.toml WITHOUT a [journal].timezone field so
     # the loader falls back to tzlocal.get_localzone() (which we monkeypatched
     # above to return America/Los_Angeles).

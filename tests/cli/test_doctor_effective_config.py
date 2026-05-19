@@ -94,12 +94,12 @@ def stub_probes(monkeypatch: pytest.MonkeyPatch) -> None:
     import work_journal.auth as auth_mod
     import work_journal.state as state_mod
     from datetime import datetime, timezone as _tz
-    from work_journal.state.models import WorkJournalState
+    from work_journal.state.models import RunState
 
     monkeypatch.setattr(auth_mod, "get_token", lambda resource: "fake-token")
 
-    def _fake_state_load() -> WorkJournalState:
-        return WorkJournalState(
+    def _fake_state_load() -> RunState:
+        return RunState(
             schema_version=1,
             last_successful_run_utc=datetime(2026, 5, 17, 12, 0, tzinfo=_tz.utc),
         )
