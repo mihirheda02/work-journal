@@ -20,7 +20,7 @@ EXIT_GENERIC_ERROR = 1
 EXIT_AUTH_EXPIRED = 2
 EXIT_HEARTBEAT_STALE = 3
 
-INTERACTIVE_SUBCOMMANDS = frozenset({"bootstrap", "doctor"})
+INTERACTIVE_SUBCOMMANDS = frozenset({"bootstrap", "doctor", "init"})
 
 
 def new_run_id() -> str:
@@ -55,6 +55,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         help="Emit health report as JSON to stdout",
+    )
+
+    # `init` is the interactive config wizard (Phase 07 / INIT-01..06).
+    # Mutually-exclusive flags per Research Open Q2:
+    #   --write-default : skip prompts, emit commented template to %APPDATA%
+    #   --reconfigure   : re-walk wizard with current values pre-filled
+    parser_init = sub.add_parser(
+        "init",
+        help="Interactive wizard for config.toml (INIT-01..06)",
+    )
+    grp = parser_init.add_mutually_exclusive_group()
+    grp.add_argument(
+        "--write-default",
+        action="store_true",
+        help=(
+            "Write commented template to %%APPDATA%%/work-journal/config.toml "
+            "(no prompts)"
+        ),
+    )
+    grp.add_argument(
+        "--reconfigure",
+        action="store_true",
+        help="Re-walk wizard with current values pre-filled as defaults",
     )
 
     sub.add_parser(
@@ -183,6 +206,14 @@ def main(argv: list[str] | None = None) -> int:
                 run_id=run_id,
                 test_notify=args.test_notify,
                 as_json=args.json,
+            )
+        if args.cmd == "init":
+            from work_journal.cli.init import cmd_init
+
+            return cmd_init(
+                run_id=run_id,
+                write_default=args.write_default,
+                reconfigure=args.reconfigure,
             )
         if args.cmd == "heartbeat":
             from work_journal.cli.heartbeat import cmd_heartbeat
