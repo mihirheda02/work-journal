@@ -59,10 +59,13 @@ def test_ps_template_loads_via_importlib_resources(name: str):
         .read_text(encoding="utf-8")
     )
     assert len(text) > 0
-    # Phase 8 will substitute these tokens; their presence confirms the
-    # template (not a rendered output) is what shipped.
-    assert "{{REPO_ROOT}}" in text
+    # Phase 8 D-B3 rewrote these templates: {{REPO_ROOT}} is removed; the
+    # absolute pipx-installed work-journal.exe path is now baked at install
+    # time via {{WORK_JOURNAL_EXE}}.
+    assert "{{WORK_JOURNAL_EXE}}" in text
     assert "{{COPILOT_DIR}}" in text
+    # Regression guard: old token must stay removed.
+    assert "{{REPO_ROOT}}" not in text
 
 
 def test_ps_templates_cwd_independent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -74,4 +77,6 @@ def test_ps_templates_cwd_independent(monkeypatch: pytest.MonkeyPatch, tmp_path:
             .joinpath(name)
             .read_text(encoding="utf-8")
         )
-        assert "{{REPO_ROOT}}" in text
+        assert "{{WORK_JOURNAL_EXE}}" in text
+        # Regression guard: old token must stay removed.
+        assert "{{REPO_ROOT}}" not in text

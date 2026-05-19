@@ -1,21 +1,30 @@
-# scripts\tests\Uninstall.Tests.ps1 -- Pester 5.x smoke test for uninstall.ps1.
+# scripts\tests\Uninstall.Tests.ps1 -- Pester 5.x smoke test for the packaged
+# uninstall-tasks.ps1 (Phase 8, Plan 02).
+#
+# Phase 8 retarget: the v1 scripts/uninstall.ps1 was deleted in Plan 04
+# (D-D4); the safety contract now lives in
+# src/work_journal/resources/scripts/uninstall-tasks.ps1, invoked by
+# `work-journal uninstall-schedule` via subprocess. The same safety
+# regression guards from v1 (D-11/D-12) still apply.
 #
 # Static-only assertions on the script's source text. No real Task Scheduler
 # manipulation. Catches future regressions if anyone adds a destructive
-# Remove-Item or other forbidden operation to uninstall.ps1.
+# Remove-Item or other forbidden operation.
 #
 # Mitigates threat T-05-09 (Tampering): regression adds destructive
 # Remove-Item against state.json / OneDrive / logs.
 #
+# Manual-only: invoke via Invoke-Pester from a Windows shell. Not run in CI.
+#
 # Run: Invoke-Pester scripts/tests/Uninstall.Tests.ps1 -Output Minimal
 
-Describe 'uninstall.ps1 safety contract (D-11/D-12)' {
+Describe 'uninstall-tasks.ps1 safety contract (D-11/D-12 carry-forward)' {
 
     BeforeAll {
-        $script:src = Get-Content "$PSScriptRoot\..\uninstall.ps1" -Raw
+        $script:src = Get-Content "$PSScriptRoot\..\..\src\work_journal\resources\scripts\uninstall-tasks.ps1" -Raw
     }
 
-    Context 'required behavior (D-11 bare task removal)' {
+    Context 'required behavior (D-A4 bare task removal)' {
 
         It 'invokes Unregister-ScheduledTask' {
             $script:src | Should -Match 'Unregister-ScheduledTask'
@@ -35,6 +44,10 @@ Describe 'uninstall.ps1 safety contract (D-11/D-12)' {
 
         It 'references the \WorkJournal\ task path' {
             $script:src | Should -Match '\\WorkJournal\\'
+        }
+
+        It 'prints ''nothing to remove'' when both tasks are absent (SCHED-04)' {
+            $script:src | Should -Match 'nothing to remove'
         }
     }
 
