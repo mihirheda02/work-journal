@@ -1,6 +1,10 @@
-"""Load %APPDATA%/work-journal/config.toml. Pydantic v2 schema; ${ENV} expansion.
+"""Load %LOCALAPPDATA%/work-journal/config.toml. Pydantic v2 schema; ${ENV} expansion.
 
-Per D-03: config under user_config_dir (Roaming AppData). Per D-04: env-var
+Per D-03 (revised 2026-05-19): config under user_config_dir, which on Windows
+resolves to %LOCALAPPDATA% (not Roaming). Original D-03 text said `%APPDATA%`
+but `platformdirs.user_config_dir(appauthor=False)` defaults to roaming=False,
+so the shipped path is Local. Single-laptop tool; Local matches state/logs/
+token-cache which all live under %LOCALAPPDATA% too. Per D-04: env-var
 expansion of ${VAR} in journal.output_dir. Per D-05: per-source enabled-bool
 contract for claude/copilot. Per D-06: schema_version=1 required.
 Per D-01/D-11: no env-var fallback shim, no .env loader — config.toml is
@@ -30,10 +34,12 @@ _ENV_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 def default_config_path() -> Path:
-    """Return %APPDATA%/work-journal/config.toml (Roaming AppData — D-03).
+    """Return %LOCALAPPDATA%/work-journal/config.toml (D-03, revised 2026-05-19).
 
     `appauthor=False` suppresses platformdirs' Windows default of doubling
-    the directory (`<appname>/<appname>`).
+    the directory (`<appname>/<appname>`). `roaming` is left at its default
+    (False) so the path resolves to %LOCALAPPDATA%, matching state/logs/
+    token-cache. See module docstring for the D-03 revision rationale.
     """
     # NOTE: Resolve via the module attribute (not `from platformdirs import user_config_dir`)
     # so test fixtures that monkeypatch `platformdirs.user_config_dir` take effect.

@@ -16,7 +16,7 @@ Each daily entry must reflect *real outcomes and substantive contributions* — 
 
 - CLI runs from any working directory (fix env-var/path resolution rooted at repo cwd)
 - Distributable wheel: `python -m build` produces `work_journal-*.whl`; teammates `pipx install ./wheel`
-- Per-user `config.toml` at `%APPDATA%/work-journal/config.toml` — ADO org/project/user, Claude sessions path (optional), Copilot sessions path, journal output folder, schedule time, timezone, catch-up window cap
+- Per-user `config.toml` at `%LOCALAPPDATA%/work-journal/config.toml` — ADO org/project/user, Claude sessions path (optional), Copilot sessions path, journal output folder, schedule time, timezone, catch-up window cap
 - Interactive bootstrap wizard (`work-journal init`) walks ADO + paths + schedule and explicitly enables which sources the teammate has (Claude may be absent → bootstrap toggles it off, runtime skips silently)
 - `work-journal install-schedule` subcommand registers the Windows Task Scheduler entry from config (no XML/UI fiddling)
 - In-place v1 → v2 migration: Mihir's existing install keeps working through cutover (read v1 state, write v2 config, same state file)
@@ -43,7 +43,7 @@ Validated end-to-end via live smoke against real corp tenant + Copilot CLI 1.0.3
 
 - [ ] CLI commands resolve config, OneDrive, and state paths correctly when invoked from any working directory (not only repo root)
 - [ ] Project builds a wheel artifact (`python -m build`) that teammates install via `pipx install ./work_journal-*.whl`
-- [ ] Per-user configuration lives in `%APPDATA%/work-journal/config.toml` and supersedes any in-repo `.env`/dev-only config
+- [x] Per-user configuration lives in `%LOCALAPPDATA%/work-journal/config.toml` and supersedes any in-repo `.env`/dev-only config *(v2 Phase 7 — 2026-05-19; path resolves via `platformdirs.user_config_dir("work-journal", appauthor=False)` to Local AppData, matching state/logs/token-cache. Original D-03 said Roaming `%APPDATA%`; revised 2026-05-19 to match shipped behavior.)*
 - [x] `work-journal init` interactive wizard collects: ADO org/project/user, Claude sessions path (optional), Copilot sessions path, journal output folder, schedule time (HH:MM local), timezone (IANA), catch-up window cap *(v2 Phase 7 — 2026-05-19; INIT-01..06 satisfied, real-laptop smoke gate passed)*
 - [x] Bootstrap explicitly toggles each source on/off per teammate; disabled or absent-path sources are skipped silently at runtime *(v2 Phase 7 — 2026-05-19)*
 - [ ] `work-journal install-schedule` creates/updates the daily Task Scheduler entry from config values (no manual XML or schtasks UI)
@@ -104,7 +104,7 @@ Validated end-to-end via live smoke against real corp tenant + Copilot CLI 1.0.3
 | Failure → Teams "Notes to Self" via Graph (not MCP) | MCP tools are session-only; Graph REST works from a Task Scheduler job using the same Entra token | — Pending |
 | Outcomes + key threads as the inclusion bar | Captures real contribution signal without becoming an activity log; "produced/decided/changed" + meaningful multi-turn threads | — Pending |
 | Wheel + manual `pipx install` for distribution | Avoids standing up an internal Python feed for a small team; teammates download wheel artifact and `pipx install ./wheel`; each repo update produces a new wheel | Decided 2026-05-18 (v2 kickoff) |
-| Per-user `config.toml` at `%APPDATA%/work-journal/config.toml` | OS-standard per-user location resolved by `platformdirs.user_config_dir`; discoverable from any cwd; one source of truth for ADO/paths/schedule/timezone | Decided 2026-05-18 (v2 kickoff) |
+| Per-user `config.toml` at `%LOCALAPPDATA%/work-journal/config.toml` | OS-standard per-user location resolved by `platformdirs.user_config_dir("work-journal", appauthor=False)` (defaults to `roaming=False`, so Local); discoverable from any cwd; one source of truth for ADO/paths/schedule/timezone; matches state/logs/token-cache which all live under `%LOCALAPPDATA%` too | Decided 2026-05-18 (v2 kickoff); path revised 2026-05-19 (was `%APPDATA%` in original — shipped impl resolved to Local, kept Local) |
 | `work-journal install-schedule` subcommand registers Task Scheduler entry | Eliminates manual XML/schtasks-UI fiddling for teammates; reuses already-validated v1 PowerShell scheduling pattern under the hood | Decided 2026-05-18 (v2 kickoff) |
 | Bootstrap explicitly enables sources per-teammate | Cleaner observability than "infer from path presence"; bootstrap walks "do you have Claude installed?" and writes explicit toggle; runtime skips disabled sources silently | Decided 2026-05-18 (v2 kickoff) |
 | In-place v1 → v2 migration on first v2 run | Mihir's existing install must keep working through the cutover; v2 reads v1 env/state, writes new `config.toml`, preserves the state file | Decided 2026-05-18 (v2 kickoff) |
@@ -129,4 +129,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-19 — Phase 7 (init wizard) complete; INIT-01..06 validated end-to-end including real-laptop smoke gate*
+*Last updated: 2026-05-19 — Phase 7 (init wizard) complete + post-Phase-7 polish: wizard UX (quick-260519-g8e) and D-03 revised from `%APPDATA%` to `%LOCALAPPDATA%` to match shipped behavior*
