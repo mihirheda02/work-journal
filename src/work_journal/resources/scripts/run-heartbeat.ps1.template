@@ -1,33 +1,23 @@
-# scripts\run-heartbeat.ps1 -- Heartbeat Task Scheduler wrapper (rendered from .template by install.ps1).
+# run-heartbeat.ps1 -- Heartbeat Task Scheduler wrapper (rendered from .template
+# by `work-journal install-schedule` into %LOCALAPPDATA%\work-journal\scripts\).
 #
-# D-03 (05-CONTEXT.md): Task Scheduler ships a stripped PATH; prepend copilot dir.
-# D-08 (05-CONTEXT.md): On EXIT_HEARTBEAT_STALE (rc==3), surface a BurntToast so Mihir
-# notices the journal is stale even when Teams DM / Event Log are easy to miss.
-#
-# EXIT_HEARTBEAT_STALE = 3 (cli/__init__.py) -- toast on stale per D-08
+# Phase 8 D-B3: v2 rewrite — drops .venv activation and the v1 repo-root
+# token; bakes the absolute pipx-installed work-journal.exe path at
+# install-schedule time.
+# D-03 (v1 carry-forward): Task Scheduler ships a stripped PATH; prepend the
+# Copilot CLI directory so `work-journal heartbeat` can find `copilot.exe`.
+# D-08 (v1 carry-forward): on EXIT_HEARTBEAT_STALE (rc==3), surface a
+# BurntToast so Mihir notices the journal is stale even when Teams DM /
+# Event Log are easy to miss. BurntToast missing is non-fatal.
 #
 # Invocation contract:
 #   Task Scheduler -> powershell.exe -NoProfile -ExecutionPolicy Bypass -File <this>
-#   This script    -> python.exe -m work_journal heartbeat
-#
-# Exit code: re-exits the captured $rc (NOT 0) so Task Scheduler "Last Run Result" surfaces
-# 0x3 on stale. BurntToast is additive; missing module is non-fatal (Event Log + Teams DM
-# from Phase 1 still fire).
+#   This script    -> & '{{WORK_JOURNAL_EXE}}' heartbeat
 
 $ErrorActionPreference = 'Stop'
+$env:PATH = '{{COPILOT_DIR}};' + $env:PATH
 
-$repoRoot = '{{REPO_ROOT}}'
-$copilotDir = '{{COPILOT_DIR}}'
-
-# D-03: prepend Copilot CLI dir because Task Scheduler ships stripped PATH.
-$env:PATH = "$copilotDir;$env:PATH"
-
-# Optional Start-Transcript per CONTEXT discretion (RESEARCH Open Q 2 -- left disabled in v1):
-# $logDir = Join-Path $env:LOCALAPPDATA 'work-journal\logs\scheduler'
-# New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-# Start-Transcript -Path (Join-Path $logDir "heartbeat-$(Get-Date -Format yyyy-MM-dd).log") -Append
-
-& "$repoRoot\.venv\Scripts\python.exe" -m work_journal heartbeat
+& '{{WORK_JOURNAL_EXE}}' heartbeat
 $rc = $LASTEXITCODE
 
 if ($rc -eq 3) {
@@ -46,7 +36,5 @@ if ($rc -eq 3) {
         Write-Warning "BurntToast not available: $_"
     }
 }
-
-# Stop-Transcript  # uncomment if Start-Transcript above is enabled
 
 exit $rc

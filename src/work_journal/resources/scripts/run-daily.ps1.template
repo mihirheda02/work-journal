@@ -1,32 +1,17 @@
-# scripts\run-daily.ps1 -- Daily-run Task Scheduler wrapper (rendered from .template by install.ps1).
+# run-daily.ps1 -- Daily-run Task Scheduler wrapper (rendered from .template
+# by `work-journal install-schedule` into %LOCALAPPDATA%\work-journal\scripts\).
 #
-# D-03 (05-CONTEXT.md): Task Scheduler ships a stripped PATH; copilot.exe is invisible
-# unless we prepend its directory here. The wrapper is the load-bearing PATH-augmentation
-# surface so future env tweaks don't require re-registering the scheduled task.
+# Phase 8 D-B3: v2 rewrite — drops .venv activation and the v1 repo-root
+# token; bakes the absolute pipx-installed work-journal.exe path at
+# install-schedule time.
+# D-03 (v1 carry-forward): Task Scheduler ships a stripped PATH; copilot.exe
+# is invisible unless we prepend its directory here.
 #
 # Invocation contract:
 #   Task Scheduler -> powershell.exe -NoProfile -ExecutionPolicy Bypass -File <this>
-#   This script    -> python.exe -m work_journal run  (NOT work-journal.exe -- exit code propagation)
-#
-# Exit code: passes through $LASTEXITCODE from `python -m work_journal run` so Task
-# Scheduler "Last Run Result" reflects real status (0 ok, 1 generic, 2 auth-expired).
+#   This script    -> & '{{WORK_JOURNAL_EXE}}' run
 
 $ErrorActionPreference = 'Stop'
-
-$repoRoot = '{{REPO_ROOT}}'
-$copilotDir = '{{COPILOT_DIR}}'
-
-# D-03: prepend Copilot CLI dir because Task Scheduler ships stripped PATH.
-$env:PATH = "$copilotDir;$env:PATH"
-
-# Optional Start-Transcript per CONTEXT discretion (RESEARCH Open Q 2 -- left disabled in v1):
-# $logDir = Join-Path $env:LOCALAPPDATA 'work-journal\logs\scheduler'
-# New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-# Start-Transcript -Path (Join-Path $logDir "daily-$(Get-Date -Format yyyy-MM-dd).log") -Append
-
-& "$repoRoot\.venv\Scripts\python.exe" -m work_journal run
-$rc = $LASTEXITCODE
-
-# Stop-Transcript  # uncomment if Start-Transcript above is enabled
-
-exit $rc
+$env:PATH = '{{COPILOT_DIR}};' + $env:PATH
+& '{{WORK_JOURNAL_EXE}}' run
+exit $LASTEXITCODE
