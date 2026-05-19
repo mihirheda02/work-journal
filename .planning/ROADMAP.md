@@ -151,7 +151,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 **Plans**: 3 plans
 - [x] 07-01-foundation-PLAN.md — questionary dep + resources/config/ template + cli/__init__.py dispatch + D-13 schema-template drift gate (INIT-05)
 - [x] 07-02-wizard-core-PLAN.md — cli/init.py implementation: prompts, render, atomic write, ADO probe retry, --write-default emission, Ctrl-C abort (INIT-01..05 + D-15)
-- [ ] 07-03-reconfigure-and-e2e-PLAN.md — --reconfigure pre-fill + D-10 inert-path preservation + D-11 always-validate + init→doctor green E2E (INIT-06)
+- [x] 07-03-reconfigure-and-e2e-PLAN.md — --reconfigure pre-fill + D-10 inert-path preservation + D-11 always-validate + init→doctor green E2E (INIT-06)
 **UI hint**: no
 
 ### Phase 8: Scheduler Registration Subcommand
