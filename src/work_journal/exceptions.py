@@ -37,6 +37,40 @@ class OneDriveOffline(WorkJournalError):
     """
 
 
+class ConfigMissing(WorkJournalError):
+    """config.toml not found at resolved path.
+
+    Remediation: run `work-journal init` to create one (or hand-write per
+    docs/CONFIG.md example). Per D-01 / D-02, Phase 6 hard-requires the
+    config file — there is no env-var fallback shim.
+    """
+
+
+class ConfigInvalid(WorkJournalError):
+    """config.toml exists but failed TOML parse or pydantic schema validation.
+
+    Remediation: see the validation error message for the offending field;
+    run `work-journal init --force` to regenerate or fix in place.
+    """
+
+
+class MissingEnvVar(WorkJournalError):
+    """A ${VAR} reference in config.toml could not be resolved from os.environ.
+
+    Remediation: ensure the named env var is set (e.g. %OneDriveCommercial%
+    requires OneDrive client to be signed in).
+
+    Carries `var_name` so the failure-notify ladder can surface the specific
+    variable that needs setting (per D-04, D-12).
+    """
+
+    def __init__(self, var_name: str) -> None:
+        super().__init__(
+            f"env var ${{{var_name}}} referenced in config.toml is not set"
+        )
+        self.var_name = var_name
+
+
 class SummarizerUnavailable(WorkJournalError):
     """Copilot CLI subprocess invocation failed (not on PATH, timeout, non-zero exit).
 
