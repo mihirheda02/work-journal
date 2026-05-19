@@ -181,7 +181,13 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   3. Migration emits exactly one log line per run summarizing what it migrated — source paths, source enable flags inferred from path presence, schedule time inferred from any existing scheduled task — so the user can verify the result before the first scheduled fire
   4. A new teammate can follow the README end-to-end in under 15 minutes: download wheel → `pipx install ./wheel` → `work-journal init` → `work-journal install-schedule` → next day, see an entry in their own OneDrive journal; the "common errors" section covers at minimum: `az login` required, OneDrive not signed in, Copilot CLI not on PATH, config validation failures
   5. Re-running migration when a v2 config.toml already exists is a no-op (does not overwrite the teammate-edited config) and logs "config already migrated, skipping"
-**Plans**: TBD
+**Plans**: 6 plans
+- [ ] 09-01-PLAN.md — Wave 0 test scaffolding (tests/migrate/ fixtures + 8 xfail stubs for MIG-01..05)
+- [ ] 09-02-PLAN.md — migrate/detect.py: MigrationSources dataclass + probe_v1_signals (7 v1-signal probes)
+- [ ] 09-03-PLAN.md — migrate/emit.py: infer_fields + atomic write via shared cli/init.py helpers
+- [ ] 09-04-PLAN.md — orchestrate.py + Config.load() splice + flip xfail stubs (MIG-02, MIG-04, MIG-05)
+- [ ] 09-05-PLAN.md — scripts/onboard.ps1: 7-step D-05 orchestrator (PKG-06)
+- [ ] 09-06-PLAN.md — README.md full rewrite + docs/REFERENCE.md (PKG-06)
 **UI hint**: no
 
 ## Progress
@@ -196,7 +202,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 | 6. Wheel & Portable Config Foundation | 0/6 | Not started | - |
 | 7. Init Wizard | 0/TBD | Not started | - |
 | 8. Scheduler Registration Subcommand | 0/TBD | Not started | - |
-| 9. v1→v2 Migration + Teammate Onboarding Docs | 0/TBD | Not started | - |
+| 9. v1→v2 Migration + Teammate Onboarding Docs | 0/6 | Not started | - |
 
 ## Coverage
 
