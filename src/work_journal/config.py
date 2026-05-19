@@ -175,6 +175,14 @@ def load(path: Path | None = None) -> Config:
     - ${VAR} in journal.output_dir unresolved → `MissingEnvVar` (raised with var_name)
     """
     target = path if path is not None else default_config_path()
+    # MIG-02 / MIG-04 / MIG-05: pre-check for v1 install signals before
+    # raising ConfigMissing. Lazy import so a broken migrate package never
+    # breaks Config import for unrelated callers (mirrors the lazy tzlocal
+    # import below). Module-level _MIGRATION_ATTEMPTED flag in
+    # `work_journal.migrate.detect` guarantees exactly one log line per
+    # CLI process even if Config.load() is called repeatedly.
+    from work_journal.migrate import migrate_v1_if_needed
+    migrate_v1_if_needed(target)
     if not target.exists():
         raise ConfigMissing(
             f"config.toml not found at {target}. "

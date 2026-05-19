@@ -277,3 +277,63 @@ def test_config_is_frozen(tmp_state_dir: Path, monkeypatch):
     cfg = load(path=path)
     with pytest.raises(Exception):  # pydantic ValidationError on frozen mutation
         cfg.ado = ConfigAdo(org="other", project="x", user_email="y")
+
+
+# ---- Phase 9 / MIG-02..05: Config.load splice integration ------------------
+
+
+def test_load_invokes_migration_before_missing_raise(
+    tmp_state_dir: Path, monkeypatch
+):
+    """MIG-02: Config.load() calls migrate_v1_if_needed(target) BEFORE the
+    ConfigMissing raise so a teammate with v1 signals gets implicit migration."""
+    # Reset the in-process idempotency flag so a prior test cannot mask this one.
+    monkeypatch.setattr(
+        "work_journal.migrate.detect._MIGRATION_ATTEMPTED", False, raising=False
+    )
+
+    calls: list[Path] = []
+
+    def fake_migrate(p: Path) -> None:
+        calls.append(p)
+
+    # Patch the symbol the load() splice imports lazily — the binding lives
+    # in the `work_journal.migrate` package namespace post-import.
+    monkeypatch.setattr(
+        "work_journal.migrate.migrate_v1_if_needed", fake_migrate, raising=True
+    )
+
+    path = default_config_path()
+    assert not path.exists()
+    with pytest.raises(ConfigMissing):
+        load(path=path)
+    assert calls == [path], (
+        f"migrate_v1_if_needed must be called exactly once with the target path; got {calls}"
+    )
+
+
+def test_load_skips_real_migration_when_config_exists(tmp_state_dir: Path, monkeypatch):
+    """MIG-02: with a valid v2 config.toml on disk, the real
+    migrate_v1_if_needed short-circuits via the target.exists() gate and emits
+    exactly one `migrate.already_v2` log record — proving the splice ran the
+    real function (not just the in-process flag short-circuit)."""
+    import structlog.testing
+
+    # Reset the flag so the orchestrator actually executes its body.
+    monkeypatch.setattr(
+        "work_journal.migrate.detect._MIGRATION_ATTEMPTED", False, raising=False
+    )
+    monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("UTC"))
+
+    path = default_config_path()
+    _write_config(path, _VALID_TOML_TEMPLATE)
+
+    with structlog.testing.capture_logs() as logs:
+        cfg = load(path=path)
+
+    assert cfg.schema_version == SCHEMA_VERSION
+    already = [r for r in logs if r.get("event") == "migrate.already_v2"]
+    assert len(already) == 1, (
+        f"Expected exactly one migrate.already_v2 log record; got {logs}"
+    )
+    assert already[0].get("config_path") == str(path)
