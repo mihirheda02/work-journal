@@ -1,6 +1,6 @@
 [project]
 name = "work-journal"
-version = "0.1.0"
+version = "2.0.0"
 description = "Automated daily AI workflow that gathers M365/ADO/local-AI activity into a monthly markdown journal"
 requires-python = ">=3.12"
 readme = "README.md"
@@ -24,6 +24,7 @@ dev = [
     "pytest-cov>=5.0",
     "freezegun>=1.5",
     "ruff>=0.6",
+    "build>=1.2",
 ]
 
 [project.scripts]
@@ -40,6 +41,9 @@ packages = ["src/work_journal"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 pythonpath = ["src"]
+markers = [
+    "slow: build+install integration tests (multi-second; opt-in via -m slow)",
+]
 
 [tool.ruff]
 line-length = 100
