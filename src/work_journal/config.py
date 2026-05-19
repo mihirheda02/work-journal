@@ -1,77 +1,210 @@
-"""Config loader: reads env vars (optionally seeded from .env) for runtime configuration.
+"""Load %APPDATA%/work-journal/config.toml. Pydantic v2 schema; ${ENV} expansion.
 
-Auth credentials are no longer in our config — `az login` owns them. We only
-need the user's Azure DevOps organization slug.
-
-Phase 4 / D-05: `local_tz` is resolved at `from_env()` via `tzlocal.get_localzone()`
-so downstream per-day partitioning has a real, DST-aware `ZoneInfo`. Hand-rolling
-Windows-registry → IANA mapping is brittle (Pitfall #11); tzlocal is canonical.
+Per D-03: config under user_config_dir (Roaming AppData). Per D-04: env-var
+expansion of ${VAR} in journal.output_dir. Per D-05: per-source enabled-bool
+contract for claude/copilot. Per D-06: schema_version=1 required.
+Per D-01/D-11: no env-var fallback shim, no .env loader — config.toml is
+the single source of truth.
 """
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+import re
+import tomllib
 from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
-from work_journal.exceptions import WorkJournalError
+import platformdirs
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from work_journal.exceptions import ConfigInvalid, ConfigMissing, MissingEnvVar
+
+CONFIG_FILENAME = "config.toml"
+SCHEMA_VERSION: int = 1
+
+# D-04: ${VAR} env-template syntax. Bash-style names only (letter or underscore
+# leader, then alnum/underscore). Anything else is left literal so a stray "$" or
+# legitimately-bracketed text in a path doesn't accidentally trigger expansion.
+_ENV_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
-class ConfigError(WorkJournalError):
-    """Required config value missing or unresolvable."""
+def default_config_path() -> Path:
+    """Return %APPDATA%/work-journal/config.toml (Roaming AppData — D-03).
+
+    `appauthor=False` suppresses platformdirs' Windows default of doubling
+    the directory (`<appname>/<appname>`).
+    """
+    # NOTE: Resolve via the module attribute (not `from platformdirs import user_config_dir`)
+    # so test fixtures that monkeypatch `platformdirs.user_config_dir` take effect.
+    return Path(platformdirs.user_config_dir("work-journal", appauthor=False)) / CONFIG_FILENAME
 
 
-@dataclass(frozen=True)
-class Config:
-    ado_org: str
+class ConfigAdo(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    org: str = Field(min_length=1)
+    project: str = Field(min_length=1)
+    user_email: str = Field(min_length=1)
+
+
+class ConfigClaude(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    enabled: bool
+    sessions_path: Path | None = None
+
+    @field_validator("sessions_path")
+    @classmethod
+    def _required_when_enabled(cls, v: Path | None, info) -> Path | None:
+        # D-05: enabled=true requires sessions_path; enabled=false leaves it free.
+        if info.data.get("enabled") and v is None:
+            raise ValueError("sessions_path required when enabled=true")
+        return v
+
+
+class ConfigCopilot(BaseModel):
+    """Same contract as Claude — enabled + sessions_path with D-05 validator.
+
+    Declared as its own class (not a subclass) so pydantic v2 attaches the
+    validator to *this* model's field. Subclass-inheritance of field_validators
+    can be surprising; an explicit duplicate keeps the validation path obvious.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    enabled: bool
+    sessions_path: Path | None = None
+
+    @field_validator("sessions_path")
+    @classmethod
+    def _required_when_enabled(cls, v: Path | None, info) -> Path | None:
+        # D-05 — see ConfigClaude.
+        if info.data.get("enabled") and v is None:
+            raise ValueError("sessions_path required when enabled=true")
+        return v
+
+
+class ConfigJournal(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    # raw string from TOML; loader expands ${VAR} and writes the resolved
+    # absolute path onto the top-level Config.journal_output_dir_resolved.
+    output_dir: str = Field(min_length=1)
+    timezone: str | None = None  # IANA name; loader defaults via tzlocal if absent
+
+
+class ConfigSchedule(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    daily_time: str = "17:30"
+
+
+class ConfigCatchup(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    window_days: int = 7
+
+
+class Config(BaseModel):
+    """Top-level frozen config — single source of truth for runtime.
+
+    Two post-load fields (`journal_output_dir_resolved`, `local_tz`) are populated
+    by `load()` after env-var expansion and timezone resolution; they are NOT in
+    the on-disk TOML.
+    """
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    schema_version: int
+    ado: ConfigAdo
+    claude: ConfigClaude
+    copilot: ConfigCopilot
+    journal: ConfigJournal
+    schedule: ConfigSchedule = Field(default_factory=ConfigSchedule)
+    catchup: ConfigCatchup = Field(default_factory=ConfigCatchup)
+
+    # Resolved (post-expand) fields — populated by loader, not in TOML:
+    journal_output_dir_resolved: Path
     local_tz: ZoneInfo
 
+    @field_validator("schema_version")
     @classmethod
-    def from_env(cls, env: dict[str, str] | None = None) -> "Config":
-        env = env if env is not None else dict(os.environ)
-        if not env.get("WORK_JOURNAL_ADO_ORG"):
-            raise ConfigError(
-                "Missing required env var: WORK_JOURNAL_ADO_ORG. "
-                "Copy .env.example to .env and set it (e.g. WORK_JOURNAL_ADO_ORG=msazure)."
+    def _known_version(cls, v: int) -> int:
+        # D-06: hard-fail with remediation hint.
+        if v != SCHEMA_VERSION:
+            raise ValueError(
+                f"unknown schema_version={v} (expected {SCHEMA_VERSION}); "
+                f"upgrade work-journal or run a migrate command"
             )
+        return v
 
-        # Lazy import so unit tests can monkeypatch `tzlocal.get_localzone`
-        # without import-time side effects elsewhere in the code base.
+    @classmethod
+    def load(cls, path: Path | None = None) -> "Config":
+        """Classmethod facade over module-level `load()` — keep call-site `Config.load()` idiomatic."""
+        return load(path)
+
+
+def _expand_env_vars(value: str, env: dict[str, str]) -> str:
+    """Expand ${VAR} tokens; raise MissingEnvVar(var_name) for unresolved (D-04 + D-12)."""
+
+    def _sub(m: re.Match[str]) -> str:
+        name = m.group(1)
+        v = env.get(name)
+        if v is None:
+            raise MissingEnvVar(name)
+        return v
+
+    return _ENV_VAR_RE.sub(_sub, value)
+
+
+def load(path: Path | None = None) -> Config:
+    """Load config.toml from `default_config_path()` (or override).
+
+    Failure modes:
+    - file absent → `ConfigMissing` with remediation pointing at `work-journal init`
+    - TOML parse failure → `ConfigInvalid`
+    - pydantic schema validation failure → `ConfigInvalid` (wraps the original error)
+    - schema_version != 1 → `ConfigInvalid` with literal "schema_version" in message
+    - ${VAR} in journal.output_dir unresolved → `MissingEnvVar` (raised with var_name)
+    """
+    target = path if path is not None else default_config_path()
+    if not target.exists():
+        raise ConfigMissing(
+            f"config.toml not found at {target}. "
+            f"Run `work-journal init` to create one."
+        )
+    try:
+        raw = tomllib.loads(target.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigInvalid(
+            f"config.toml at {target} is not valid TOML: {e}"
+        ) from e
+
+    # D-04: expand ${VAR} in journal.output_dir BEFORE pydantic validation so
+    # MissingEnvVar surfaces with the variable name (not a path-derived error
+    # later). Loader-level — single resolution site per D-12.
+    env = dict(os.environ)
+    journal_section = raw.get("journal", {})
+    output_dir_raw = journal_section.get("output_dir", "")
+    if isinstance(output_dir_raw, str) and "${" in output_dir_raw:
+        output_dir_resolved = _expand_env_vars(output_dir_raw, env)
+    else:
+        output_dir_resolved = output_dir_raw
+
+    # Resolve timezone (lazy `import tzlocal` per D-12 / CONTEXT §code_context
+    # "Lazy imports for monkeypatchability" — tests monkeypatch
+    # tzlocal.get_localzone, which only works if the import happens at call time).
+    tz_name = journal_section.get("timezone")
+    if not tz_name:
         import tzlocal
 
-        try:
-            local_tz = tzlocal.get_localzone()
-        except ZoneInfoNotFoundError as e:
-            # tzlocal.utils.ZoneInfoNotFoundError subclasses zoneinfo.ZoneInfoNotFoundError,
-            # so this single except covers both the stdlib and tzlocal variants (D-06).
-            raise ConfigError(
-                "Could not resolve local timezone via tzlocal. "
-                "On Windows this usually means the IANA tz database is missing — "
-                "try `pip install --upgrade tzdata`. "
-                "See Phase 4 CONTEXT D-06 for context. "
-                f"(underlying error: {e!r})"
-            ) from e
+        local_tz = tzlocal.get_localzone()
+    else:
+        local_tz = ZoneInfo(tz_name)
 
-        return cls(ado_org=env["WORK_JOURNAL_ADO_ORG"], local_tz=local_tz)
-
-
-def load_dotenv_if_present(path: Path | None = None) -> dict[str, str]:
-    """Parse .env in CWD if present. Returns merged env (existing os.environ wins).
-
-    Stdlib only. Lines like `KEY=value`. Lines starting with `#` or blank are skipped.
-    Quoted values (single or double) are unquoted. Does NOT mutate os.environ.
-    """
-    target = path if path is not None else Path.cwd() / ".env"
-    loaded: dict[str, str] = {}
-    if target.exists():
-        for raw in target.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, _, val = line.partition("=")
-            val = val.strip()
-            if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
-                val = val[1:-1]
-            loaded[key.strip()] = val
-    merged = {**loaded, **os.environ}
-    return merged
+    try:
+        return Config.model_validate(
+            {
+                **raw,
+                "journal_output_dir_resolved": Path(output_dir_resolved) if output_dir_resolved else Path(""),
+                "local_tz": local_tz,
+            }
+        )
+    except ValidationError as e:
+        raise ConfigInvalid(
+            f"config.toml at {target} failed schema validation: {e}"
+        ) from e
