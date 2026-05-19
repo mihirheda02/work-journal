@@ -3,8 +3,7 @@
 Consumes a ``MigrationSources`` from :mod:`work_journal.migrate.detect` and
 produces a populated ``answers`` dict in the exact shape that
 :func:`work_journal.cli.init._render_toml` consumes. The atomic write itself
-is delegated to :func:`work_journal.cli.init._write_config_atomic` (added in
-Task 2).
+is delegated to :func:`work_journal.cli.init._write_config_atomic`.
 
 D-05 / T-09-10 pattern lock (per ``09-PATTERNS.md``): this module IMPORTS
 ``_render_toml`` and ``_write_config_atomic`` from ``cli.init`` rather than
@@ -37,6 +36,23 @@ log = get_logger(__name__)
 # emitted TOML. Per 09-RESEARCH §"Required-fields-satisfied check".
 _REQUIRED_FIELD_PATHS: frozenset[str] = frozenset(
     {"ado.org", "ado.project", "ado.user_email", "journal.output_dir"}
+)
+
+# Keys that `_render_toml` reads unconditionally — `write_migrated_config`
+# asserts every one is present before delegating to avoid an obscure
+# `KeyError` inside the shared renderer.
+_RENDER_TOML_REQUIRED_KEYS: frozenset[str] = frozenset(
+    {
+        "ado_org",
+        "ado_project",
+        "ado_user_email",
+        "claude_enabled",
+        "copilot_enabled",
+        "journal_output_dir",
+        "journal_timezone",
+        "schedule_daily_time",
+        "catchup_window_days",
+    }
 )
 
 
@@ -137,3 +153,51 @@ def required_fields_satisfied(missing: list[str]) -> bool:
     config and routing to the ``init`` wizard.
     """
     return not (_REQUIRED_FIELD_PATHS & set(missing))
+
+
+def write_migrated_config(answers: dict[str, Any], target: Path) -> Path:
+    """Atomically render ``answers`` to TOML and write to ``target``.
+
+    Delegates entirely to ``cli.init`` helpers — see module docstring on
+    the D-05 / T-09-10 pattern lock and why the imports are deferred to
+    function scope. ``_write_config_atomic`` resolves its destination via
+    ``default_config_path()`` internally; ``target`` here is a sanity-check
+    parameter that MUST match — both resolve through ``default_config_path``
+    and a mismatch indicates a test setup error or unexpected env drift.
+
+    On any failure inside ``_write_config_atomic`` (``ConfigInvalid`` from
+    the final-gate ``Config.load(tmp)`` validation per T-09-07, ``OSError``
+    from disk write/rename) the exception propagates unchanged so the
+    failure-notify ladder in ``cli/__init__.py:_safe_notify`` routes it
+    correctly.
+
+    MIG-03 invariant (see module docstring): this function never opens the
+    state file — it only renders TOML and atomic-writes config.toml.
+    """
+    missing_keys = sorted(_RENDER_TOML_REQUIRED_KEYS - answers.keys())
+    if missing_keys:
+        raise ValueError(
+            f"emit.write_migrated_config: missing answers keys: {missing_keys}"
+        )
+
+    # Lazy import — avoids circular dependency once Plan 04 splices
+    # `migrate_v1_if_needed` into `Config.load()` (cli.init -> config ->
+    # migrate -> cli.init would deadlock at package init).
+    from work_journal.cli.init import _render_toml, _write_config_atomic
+
+    rendered = _render_toml(answers)
+    path = _write_config_atomic(rendered, validate=True)
+    if path != target:
+        raise RuntimeError(
+            f"emit.write_migrated_config: _write_config_atomic wrote {path!r} "
+            f"but caller expected {target!r}; both should resolve via "
+            f"default_config_path() — check for env drift."
+        )
+    log.info(
+        "migrate.config_written",
+        path=str(path),
+        ado_org=answers["ado_org"],
+        claude_enabled=answers["claude_enabled"],
+        copilot_enabled=answers["copilot_enabled"],
+    )
+    return path
