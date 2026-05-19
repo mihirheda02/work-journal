@@ -4,8 +4,8 @@ Citation tokens woven into digest_text so post-validator substring check (D-11) 
 """
 from __future__ import annotations
 
+import importlib.resources
 import json
-from pathlib import Path
 from typing import Any
 
 from work_journal.cli.fetch import _to_jsonable
@@ -13,11 +13,20 @@ from work_journal.filter.report import FilterReport
 from work_journal.sources.base import ActivityItem
 
 PROMPT_VERSION = "daily_v1"
-_PROMPT_PATH = Path(__file__).parent / "prompts" / "daily_v1.txt"
 
 
 def _load_template() -> str:
-    return _PROMPT_PATH.read_text(encoding="utf-8")
+    """Load prompt template via importlib.resources so a pipx-installed wheel works.
+
+    D-08: replaces the prior Path-based lookup (``__file__``-relative join into
+    the ``prompts/`` directory) so the resource resolves correctly from an
+    installed wheel with no source checkout.
+    """
+    return (
+        importlib.resources.files("work_journal.summarize.prompts")
+        .joinpath("daily_v1.txt")
+        .read_text(encoding="utf-8")
+    )
 
 
 def _citation_for(item: ActivityItem) -> str:
