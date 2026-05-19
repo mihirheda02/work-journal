@@ -1,23 +1,17 @@
-"""Wave 0 xfail stubs for migration detection paths (MIG-01, MIG-02, MIG-04).
+"""Migration detection-path tests (MIG-01, MIG-02, MIG-04).
 
 Each test lazy-imports `work_journal.migrate.migrate_v1_if_needed` inside
-the test body so collection succeeds before Plan 02 lands the module.
-xfail with `strict=False` tolerates both the ImportError (Wave 0) and
-the eventual XPASS once the module ships.
+the test body to keep the import surface in one place per test.
 """
 from __future__ import annotations
 
 import shutil
 from pathlib import Path
 
+import platformdirs
 import pytest
 
 
-@pytest.mark.xfail(
-    reason="Wave 0 stub — implemented in Plan 02 (detect) / Plan 03 (emit)",
-    strict=False,
-    raises=(ImportError, AssertionError, ModuleNotFoundError),
-)
 def test_migrate_no_v1_signals_is_noop(
     tmp_state_dir: Path,
     fake_home: Path,
@@ -36,6 +30,16 @@ def test_migrate_no_v1_signals_is_noop(
     # Strip filesystem signals.
     shutil.rmtree(fake_home / ".claude", ignore_errors=True)
     shutil.rmtree(fake_home / ".copilot", ignore_errors=True)
+    # Strip subprocess-driven signals — the `fake_subprocess` dispatcher
+    # returns canned success for both `az` and `Get-ScheduledTask`, so even
+    # in a "no v1 signals" scenario those would fire. Override both probes
+    # to None so probe_v1_signals returns a fully-empty MigrationSources.
+    monkeypatch.setattr(
+        "work_journal.migrate.detect._probe_az_user_email", lambda: None
+    )
+    monkeypatch.setattr(
+        "work_journal.migrate.detect._probe_scheduled_task_time", lambda: None
+    )
 
     target = default_config_path()
     with capture_logs() as logs:
@@ -47,11 +51,6 @@ def test_migrate_no_v1_signals_is_noop(
     assert len(no_signal) == 1, f"Expected exactly one migrate.no_v1_signals; got {logs}"
 
 
-@pytest.mark.xfail(
-    reason="Wave 0 stub — implemented in Plan 02 (detect) / Plan 03 (emit)",
-    strict=False,
-    raises=(ImportError, AssertionError, ModuleNotFoundError),
-)
 def test_migrate_completed_all_signals(
     tmp_state_dir: Path,
     fake_v1_state_json: Path,
@@ -67,9 +66,12 @@ def test_migrate_completed_all_signals(
     from work_journal.config import Config, default_config_path
     from work_journal.migrate import migrate_v1_if_needed
 
-    # `.env` in the home dir supplies `WORK_JOURNAL_ADO_PROJECT` (required field
-    # not present in any v1 env var per RESEARCH probe #4).
-    (fake_home / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
+    # `.env` lives where `_probe_dotenv` searches — the LOCALAPPDATA path
+    # (which `tmp_state_dir` redirects to tmp_path/appdata). The probe order
+    # is `cwd/.env` → `LOCALAPPDATA/work-journal/.env` → `cwd/../.env`.
+    env_dir = Path(platformdirs.user_data_dir("work-journal", appauthor=False))
+    env_dir.mkdir(parents=True, exist_ok=True)
+    (env_dir / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
 
     target = default_config_path()
     with capture_logs() as logs:
@@ -95,11 +97,6 @@ def test_migrate_completed_all_signals(
     assert not missing, f"Missing inferred_from entries: {missing}; got {inferred}"
 
 
-@pytest.mark.xfail(
-    reason="Wave 0 stub — implemented in Plan 02 (detect)",
-    strict=False,
-    raises=(ImportError, AssertionError, ModuleNotFoundError),
-)
 def test_migrate_partial_missing_ado_project(
     tmp_state_dir: Path,
     fake_v1_state_json: Path,
@@ -115,10 +112,15 @@ def test_migrate_partial_missing_ado_project(
     from work_journal.config import default_config_path
     from work_journal.migrate import migrate_v1_if_needed
 
-    # Ensure no .env present in home or cwd.
-    env_path = fake_home / ".env"
-    if env_path.exists():
-        env_path.unlink()
+    # Ensure no .env present in any of the probe's three candidate locations.
+    for env_dir in (
+        Path.cwd(),
+        Path(platformdirs.user_data_dir("work-journal", appauthor=False)),
+        Path.cwd().parent,
+    ):
+        env_path = env_dir / ".env"
+        if env_path.exists():
+            env_path.unlink()
 
     target = default_config_path()
     with capture_logs() as logs:

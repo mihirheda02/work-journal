@@ -1,16 +1,11 @@
-"""Wave 0 xfail stubs for migration log-line completeness + one-per-process (MIG-05)."""
+"""Migration log-line completeness + one-per-process tests (MIG-05)."""
 from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
+import platformdirs
 
 
-@pytest.mark.xfail(
-    reason="Wave 0 stub — implemented in Plan 02/03 (full happy-path log)",
-    strict=False,
-    raises=(ImportError, AssertionError, ModuleNotFoundError),
-)
 def test_migrate_log_line_field_completeness(
     tmp_state_dir: Path,
     fake_v1_state_json: Path,
@@ -25,7 +20,9 @@ def test_migrate_log_line_field_completeness(
     from work_journal.config import default_config_path
     from work_journal.migrate import migrate_v1_if_needed
 
-    (fake_home / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
+    env_dir = Path(platformdirs.user_data_dir("work-journal", appauthor=False))
+    env_dir.mkdir(parents=True, exist_ok=True)
+    (env_dir / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
 
     with capture_logs() as logs:
         migrate_v1_if_needed(default_config_path())
@@ -47,11 +44,6 @@ def test_migrate_log_line_field_completeness(
         assert field in rec, f"missing field {field} in {rec}"
 
 
-@pytest.mark.xfail(
-    reason="Wave 0 stub — implemented in Plan 02 (_MIGRATION_ATTEMPTED guard)",
-    strict=False,
-    raises=(ImportError, AssertionError, ModuleNotFoundError),
-)
 def test_migrate_one_log_per_process(
     tmp_state_dir: Path,
     fake_v1_state_json: Path,
@@ -68,7 +60,9 @@ def test_migrate_one_log_per_process(
     from work_journal.config import default_config_path
     from work_journal.migrate import migrate_v1_if_needed
 
-    (fake_home / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
+    env_dir = Path(platformdirs.user_data_dir("work-journal", appauthor=False))
+    env_dir.mkdir(parents=True, exist_ok=True)
+    (env_dir / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
 
     target = default_config_path()
     with capture_logs() as logs:
