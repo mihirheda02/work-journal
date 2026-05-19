@@ -295,6 +295,33 @@ def test_bad_timezone_reprompts(
     assert good is True
 
 
+def test_journal_output_dir_rejects_relative_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """CR-01 / INIT-03: relative path at journal-output-dir prompt -> re-prompt.
+
+    Direct unit test of `_prompt_journal_output_dir`. The relative input
+    `relative/dir` must be rejected (is_absolute()=False) and the loop must
+    re-prompt; the second iteration receives an absolute existing path and
+    returns. Proves: the guard prints "absolute" + echoes the raw input,
+    consumes exactly 2 text prompts, returns the absolute string.
+    """
+    valid = tmp_path / "journal"
+    valid.mkdir()
+    fake = FakeQuestionary(["relative/dir", str(valid)])
+    monkeypatch.setattr(init_mod, "questionary", fake)
+
+    result = init_mod._prompt_journal_output_dir(current=None)
+
+    assert result == str(valid), "absolute path on 2nd iteration should be returned"
+    assert fake._idx == 2, "exactly one re-prompt should have occurred"
+    err = capsys.readouterr().err
+    assert "absolute" in err.lower(), "guard message must include the word 'absolute'"
+    assert "relative/dir" in err, "guard message must echo the rejected raw input"
+
+
 def test_journal_dir_missing_create_yes(
     tmp_state_dir: Path,
     fake_onedrive: Path,

@@ -441,6 +441,18 @@ def _prompt_journal_output_dir(current: str | None = None) -> str:
             )
             continue
         resolved = Path(expanded).expanduser()
+        # CR-01 / INIT-03: reject relative paths. .resolve() would silently
+        # absolutize against CWD and defeat the validation, so do NOT call it
+        # here. Task Scheduler runs from a different CWD than the wizard, so a
+        # relative path written to TOML breaks the journal write silently.
+        if not resolved.is_absolute():
+            print(
+                f"Path must be absolute (got '{raw}'). Use an absolute path "
+                f"like C:\\Users\\<you>\\work-journal or "
+                f"${{OneDriveCommercial}}\\work-journal.",
+                file=sys.stderr,
+            )
+            continue
         if resolved.exists():
             return raw
         # D-06: offer to create the missing path.
