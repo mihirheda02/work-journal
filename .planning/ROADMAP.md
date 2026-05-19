@@ -184,7 +184,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 **Plans**: 6 plans
 - [x] 09-01-PLAN.md — Wave 0 test scaffolding (tests/migrate/ fixtures + 8 xfail stubs for MIG-01..05)
 - [x] 09-02-PLAN.md — migrate/detect.py: MigrationSources dataclass + probe_v1_signals (7 v1-signal probes)
-- [ ] 09-03-PLAN.md — migrate/emit.py: infer_fields + atomic write via shared cli/init.py helpers
+- [x] 09-03-PLAN.md — migrate/emit.py: infer_fields + atomic write via shared cli/init.py helpers
 - [ ] 09-04-PLAN.md — orchestrate.py + Config.load() splice + flip xfail stubs (MIG-02, MIG-04, MIG-05)
 - [x] 09-05-PLAN.md — scripts/onboard.ps1: 7-step D-05 orchestrator (PKG-06)
 - [x] 09-06-PLAN.md — README.md full rewrite + docs/REFERENCE.md (PKG-06)
@@ -202,7 +202,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 | 6. Wheel & Portable Config Foundation | 0/6 | Not started | - |
 | 7. Init Wizard | 0/TBD | Not started | - |
 | 8. Scheduler Registration Subcommand | 0/TBD | Not started | - |
-| 9. v1→v2 Migration + Teammate Onboarding Docs | 4/6 | In Progress|  |
+| 9. v1→v2 Migration + Teammate Onboarding Docs | 5/6 | In Progress|  |
 
 ## Coverage
 
