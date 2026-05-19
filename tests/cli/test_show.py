@@ -11,9 +11,28 @@ import pytest
 
 
 def _set_min_env(monkeypatch, tmp_path):
-    # Mirror tests/phase3/test_dry_run_cli.py minimal env setup.
-    monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "myorg")
-    monkeypatch.chdir(tmp_path)  # avoid picking up a stray .env from repo root
+    # Phase 6 Plan 04: Config is loaded from %APPDATA%/work-journal/config.toml
+    # via Config.load() — the old WORK_JOURNAL_ADO_ORG env var contract is gone.
+    # Redirect user_config_dir under tmp_path and seed a minimal valid config.toml.
+    config_dir = tmp_path / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr("platformdirs.user_config_dir", lambda *a, **kw: str(config_dir))
+    monkeypatch.setattr("platformdirs.user_data_dir", lambda *a, **kw: str(data_dir))
+    monkeypatch.setattr("platformdirs.user_log_dir", lambda *a, **kw: str(log_dir))
+    (config_dir / "config.toml").write_text(
+        'schema_version = 1\n'
+        '[ado]\norg = "myorg"\nproject = "p"\nuser_email = "u@x.com"\n'
+        '[claude]\nenabled = false\n'
+        '[copilot]\nenabled = false\n'
+        '[journal]\noutput_dir = "%s"\ntimezone = "UTC"\n'
+        % (str(tmp_path).replace("\\", "/")),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)  # cwd-independence smoke: subcommand still works
 
 
 def _seed_journal(tmp_path, year: int, month: int, body: str) -> "object":

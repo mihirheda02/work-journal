@@ -22,11 +22,27 @@ class _StubSource:
 
 
 def _set_min_env(monkeypatch, tmp_path):
-    # Mirror tests/sources/test_fetch_cli.py minimal env setup. The real
-    # env var is WORK_JOURNAL_ADO_ORG (see src/work_journal/config.py); the
-    # plan draft used a shorter WJ_ADO_ORG name that does not exist.
-    monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "myorg")
-    monkeypatch.chdir(tmp_path)  # avoid picking up a stray .env from repo root
+    # Phase 6 Plan 04: Config is loaded from a config.toml under user_config_dir.
+    # Redirect platformdirs and seed a minimal valid config.toml.
+    config_dir = tmp_path / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr("platformdirs.user_config_dir", lambda *a, **kw: str(config_dir))
+    monkeypatch.setattr("platformdirs.user_data_dir", lambda *a, **kw: str(data_dir))
+    monkeypatch.setattr("platformdirs.user_log_dir", lambda *a, **kw: str(log_dir))
+    (config_dir / "config.toml").write_text(
+        'schema_version = 1\n'
+        '[ado]\norg = "myorg"\nproject = "p"\nuser_email = "u@x.com"\n'
+        '[claude]\nenabled = false\n'
+        '[copilot]\nenabled = false\n'
+        '[journal]\noutput_dir = "%s"\ntimezone = "UTC"\n'
+        % (str(tmp_path).replace("\\", "/")),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
 
 
 def _empty_result(name: str) -> FetchResult:
@@ -111,7 +127,18 @@ def test_dry_run_no_tz_flag_uses_cfg_local_tz(tmp_path, monkeypatch, caplog):
     from work_journal.cli import main
 
     _set_min_env(monkeypatch, tmp_path)
-    # Force tzlocal to return PDT so Config.from_env populates cfg.local_tz with it.
+    # Force tzlocal to return PDT so Config.load() populates cfg.local_tz with it.
+    # Rewrite the seeded config.toml WITHOUT a [journal].timezone field so the
+    # loader is forced to call tzlocal.get_localzone (which we monkeypatch).
+    (tmp_path / "config" / "config.toml").write_text(
+        'schema_version = 1\n'
+        '[ado]\norg = "myorg"\nproject = "p"\nuser_email = "u@x.com"\n'
+        '[claude]\nenabled = false\n'
+        '[copilot]\nenabled = false\n'
+        '[journal]\noutput_dir = "%s"\n'
+        % (str(tmp_path).replace("\\", "/")),
+        encoding="utf-8",
+    )
     monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("America/Los_Angeles"))
 
     monkeypatch.setattr(

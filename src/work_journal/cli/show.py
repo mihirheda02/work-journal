@@ -18,7 +18,7 @@ import subprocess
 import sys
 from datetime import datetime
 
-from work_journal.config import Config, ConfigError, load_dotenv_if_present
+from work_journal.config import Config
 from work_journal.exceptions import OneDriveOffline
 from work_journal.journal.onedrive import month_path, resolve_onedrive_root
 from work_journal.obs import get_logger
@@ -28,12 +28,10 @@ log = get_logger(__name__)
 
 def cmd_show(*, run_id: str, month_arg: str | None) -> int:
     """Print a monthly journal file. See module docstring for exit code map."""
-    env = load_dotenv_if_present()
-    try:
-        cfg = Config.from_env(env=env)
-    except ConfigError as e:
-        print(f"ERROR: config -- {e}", file=sys.stderr)
-        return 1
+    # Plan 06-04: NO local try/except for ConfigMissing/ConfigInvalid/MissingEnvVar.
+    # Let them propagate to cli/__init__.py:231-235 so the failure-notify ladder
+    # fires (D-02 / SC #4).
+    cfg = Config.load()
 
     # Default month: derived from cfg.local_tz "now" per D-06.
     if month_arg is None:

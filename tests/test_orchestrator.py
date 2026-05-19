@@ -57,8 +57,35 @@ _NO_CUTOFF = time(0, 0)
 
 
 def _make_cfg(local_tz: ZoneInfo = LA) -> Config:
-    """Build a Config without invoking tzlocal."""
-    return Config(ado_org="testorg", local_tz=local_tz)
+    """Build a Config without invoking tzlocal.
+
+    Post Plan 06-02, `Config` is a pydantic v2 model with nested submodels.
+    Construct each section explicitly; populate the loader-derived
+    `journal_output_dir_resolved` / `local_tz` fields directly since we are
+    skipping `Config.load()`.
+    """
+    from pathlib import Path
+
+    from work_journal.config import (
+        ConfigAdo,
+        ConfigCatchup,
+        ConfigClaude,
+        ConfigCopilot,
+        ConfigJournal,
+        ConfigSchedule,
+    )
+
+    return Config(
+        schema_version=1,
+        ado=ConfigAdo(org="testorg", project="proj", user_email="test@example.com"),
+        claude=ConfigClaude(enabled=False),
+        copilot=ConfigCopilot(enabled=False),
+        journal=ConfigJournal(output_dir="C:/tmp", timezone=str(local_tz)),
+        schedule=ConfigSchedule(),
+        catchup=ConfigCatchup(),
+        journal_output_dir_resolved=Path("C:/tmp"),
+        local_tz=local_tz,
+    )
 
 
 def _make_state(last: datetime | None) -> RunState:

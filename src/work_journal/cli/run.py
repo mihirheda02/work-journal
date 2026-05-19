@@ -21,11 +21,10 @@ benign) and the alternative is suppressing the fail-safe top-level handler.
 """
 from __future__ import annotations
 
-import sys
 from datetime import datetime, timezone
 
 from work_journal import state
-from work_journal.config import Config, ConfigError, load_dotenv_if_present
+from work_journal.config import Config
 from work_journal.obs import get_logger
 from work_journal.orchestrator import run_catchup
 from work_journal.sources.registry import build_sources
@@ -35,15 +34,10 @@ log = get_logger(__name__)
 
 def cmd_run(run_id: str) -> int:
     """Daily catch-up entrypoint. See module docstring for exit code map."""
-    env = load_dotenv_if_present()
-    try:
-        cfg = Config.from_env(env=env)
-    except ConfigError as e:
-        # Mirror dry_run.py: config errors print to stderr and exit 1
-        # without notify-laddering (config failure is a setup mistake,
-        # not a runtime abort worthy of paging the user).
-        print(f"ERROR: config -- {e}", file=sys.stderr)
-        return 1
+    # Plan 06-04: NO local try/except for ConfigMissing/ConfigInvalid/MissingEnvVar.
+    # These propagate to cli/__init__.py:231-235 so the failure-notify ladder fires
+    # (D-02 / SC #4).
+    cfg = Config.load()
 
     # state.load may raise StateSchemaMismatch; let it propagate so the
     # top-level handler in cli/__init__.py emits the canonical remediation

@@ -20,7 +20,7 @@ import sys
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from work_journal.cli.fetch import _parse_date_window
-from work_journal.config import Config, ConfigError, load_dotenv_if_present
+from work_journal.config import Config
 from work_journal.exceptions import (
     PromptOutputInvalid,
     SummarizerUnavailable,
@@ -44,15 +44,13 @@ def cmd_dry_run(
     date_str: str,
     tz_arg: str | None = None,
 ) -> int:
-    env = load_dotenv_if_present()
-    try:
-        cfg = Config.from_env(env=env)
-    except ConfigError as e:
-        print(f"ERROR: config -- {e}", file=sys.stderr)
-        return 1
+    # Plan 06-04: NO local try/except for ConfigMissing/ConfigInvalid/MissingEnvVar.
+    # Let them propagate to cli/__init__.py:231-235 so the failure-notify ladder fires
+    # (D-02 / SC #4).
+    cfg = Config.load()
 
     # Timezone resolution (Phase 4 / D-07): --tz arg wins; otherwise cfg.local_tz
-    # (always populated by Config.from_env via tzlocal — Plan 01).
+    # (always populated by Config.load via tzlocal — Plan 06-02).
     if tz_arg:
         try:
             local_tz = ZoneInfo(tz_arg)
