@@ -1,8 +1,8 @@
 ---
 phase: 07-init-wizard
-verified: 2026-05-19T12:00:00Z
-status: human_needed
-score: 7/7 must-haves verified
+verified: 2026-05-19T18:00:00Z
+status: passed
+score: 7/7 must-haves verified + 3/3 human UAT items passed
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
@@ -11,7 +11,8 @@ re_verification:
     - "End-to-end: init -> doctor green (CR-01: relative-path acceptance in _prompt_journal_output_dir)"
   gaps_remaining: []
   regressions: []
-human_verification:
+human_uat_results: "3/3 passed on Mihir's laptop 2026-05-19; see 07-HUMAN-UAT.md"
+_human_verification_resolved_:
   - test: "Manual init -> doctor smoke on real laptop"
     expected: "`work-journal init` from scratch walks wizard, writes config; `work-journal doctor` exits 0 with all checks green against real ADO + real OneDrive + real Copilot CLI"
     why_human: "Automated E2E test mocks every external dependency (auth.get_token, httpx.get, shutil.which, state.load). Real corp CA, real az token, real OneDrive sync, real Copilot CLI binary discovery — none exercised in CI. SUMMARY.md explicitly defers this as the Phase 7 'Manual Smoke Gate'."
