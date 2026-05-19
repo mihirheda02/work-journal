@@ -7,15 +7,23 @@ Checks (in order, all run; report all results):
   4. State: does state.json load (or default cleanly)?
   5. Last-run age: how stale is last_successful_run_utc?
 
+Phase 6 Plan 05 (D-13): Doctor also prints the resolved effective config as a
+TOML-shaped block and validates each path independently. No redaction needed —
+config has no secrets (auth is `az` shell-out; `ado.user_email` is the user's
+own email surfaced not hidden).
+
 Exit code: 0 if ALL checks healthy; 1 otherwise. Distinguishes operational logs
 (auto-pruned 14d) from journal content (kept forever) per D-06 in the report header.
 """
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from datetime import datetime, timezone
 from typing import Any
+
+import httpx
 
 from work_journal import auth, state
 from work_journal.config import Config
@@ -26,6 +34,13 @@ from work_journal.notify.teams import (  # B1: import direct from teams module (
 from work_journal.obs import get_logger
 
 log = get_logger(__name__)
+
+# Reuse the bootstrap probe shape — Plan 05 PATTERNS.md §cli/doctor.py points at
+# bootstrap.py:55-67 as the canonical ADO probe.
+ADO_PROBE_URL_TEMPLATE = (
+    "https://dev.azure.com/{org}/_apis/connectionData?api-version=7.1-preview.1"
+)
+ADO_PROBE_TIMEOUT_SEC = 15.0
 
 
 def _check(name: str, fn) -> dict[str, Any]:
@@ -84,14 +99,121 @@ def _check_last_run_age() -> str:
     return f"{age.days}d {age.seconds // 3600}h ago ({s.last_successful_run_utc.isoformat()})"
 
 
+# ---------------------------------------------------------------------------
+# Plan 06-05 (D-13): per-field validations
+# ---------------------------------------------------------------------------
+
+
+def _check_journal_output_dir(cfg: Config) -> str:
+    """journal.output_dir must exist and be writable (D-13)."""
+    p = cfg.journal_output_dir_resolved
+    if not p.exists():
+        raise RuntimeError(f"journal.output_dir does not exist: {p}")
+    if not os.access(p, os.W_OK):
+        raise RuntimeError(f"journal.output_dir not writable: {p}")
+    return f"writable: {p}"
+
+
+def _check_claude_sessions_path(cfg: Config) -> str:
+    """When claude.enabled=true, the path must exist; disabled → no-op."""
+    if not cfg.claude.enabled:
+        return "disabled"
+    p = cfg.claude.sessions_path
+    # Loader (Plan 06-02 D-05) guarantees sessions_path is non-None when enabled=true,
+    # but guard anyway so a hand-edited config doesn't trip an AttributeError.
+    if p is None or not p.exists():
+        raise RuntimeError(f"claude.sessions_path does not exist: {p}")
+    return f"exists: {p}"
+
+
+def _check_copilot_sessions_path(cfg: Config) -> str:
+    """When copilot.enabled=true, the path must exist; disabled → no-op."""
+    if not cfg.copilot.enabled:
+        return "disabled"
+    p = cfg.copilot.sessions_path
+    if p is None or not p.exists():
+        raise RuntimeError(f"copilot.sessions_path does not exist: {p}")
+    return f"exists: {p}"
+
+
+def _check_timezone(cfg: Config) -> str:
+    """Confirm cfg.local_tz is a real ZoneInfo (loader resolves it; this is a sanity check)."""
+    # ZoneInfo's str repr is the IANA name. If Config.load() succeeded, this is
+    # guaranteed to be valid — surface the name so the user can verify.
+    return str(cfg.local_tz)
+
+
+def _check_ado_probe(cfg: Config) -> str:
+    """Lightweight `connectionData` probe — mirrors bootstrap.py:55-67 (D-13)."""
+    token = auth.get_token(auth.ADO_RESOURCE)
+    url = ADO_PROBE_URL_TEMPLATE.format(org=cfg.ado.org)
+    r = httpx.get(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=ADO_PROBE_TIMEOUT_SEC,
+    )
+    r.raise_for_status()
+    return "connectionData OK"
+
+
+# ---------------------------------------------------------------------------
+# Plan 06-05 (D-13): effective-config formatting
+# ---------------------------------------------------------------------------
+
+
+def _format_effective_config(cfg: Config) -> str:
+    """Render config as TOML-shaped text (D-13).
+
+    No redaction — no secrets in config (auth is `az` shell-out; `ado.user_email`
+    is the user's own work email, surfaced not hidden). Hand-rendered so we
+    don't pull in `tomli_w` (per CONTEXT §code_context "do NOT add tomli or tomli_w").
+    """
+
+    def _q(p) -> str:
+        # Quote a path / string for TOML output; forward-slash for readability on Windows.
+        return '"' + str(p).replace("\\", "/") + '"'
+
+    def _b(v: bool) -> str:
+        return "true" if v else "false"
+
+    lines: list[str] = []
+    lines.append(f"schema_version = {cfg.schema_version}")
+    lines.append("")
+    lines.append("[ado]")
+    lines.append(f"org = {_q(cfg.ado.org)}")
+    lines.append(f"project = {_q(cfg.ado.project)}")
+    lines.append(f"user_email = {_q(cfg.ado.user_email)}")
+    lines.append("")
+    lines.append("[claude]")
+    lines.append(f"enabled = {_b(cfg.claude.enabled)}")
+    if cfg.claude.sessions_path is not None:
+        lines.append(f"sessions_path = {_q(cfg.claude.sessions_path)}")
+    lines.append("")
+    lines.append("[copilot]")
+    lines.append(f"enabled = {_b(cfg.copilot.enabled)}")
+    if cfg.copilot.sessions_path is not None:
+        lines.append(f"sessions_path = {_q(cfg.copilot.sessions_path)}")
+    lines.append("")
+    lines.append("[journal]")
+    lines.append(f"output_dir = {_q(cfg.journal.output_dir)}")
+    # Surface the post-expansion absolute path so user can see what ${VAR} resolved to.
+    lines.append(f"# resolved: {cfg.journal_output_dir_resolved}")
+    lines.append(f"timezone = {_q(cfg.local_tz)}")
+    lines.append("")
+    lines.append("[schedule]")
+    lines.append(f"daily_time = {_q(cfg.schedule.daily_time)}")
+    lines.append("")
+    lines.append("[catchup]")
+    lines.append(f"window_days = {cfg.catchup.window_days}")
+    return "\n".join(lines)
+
+
 def cmd_doctor(
     run_id: str, *, test_notify: bool = False, as_json: bool = False
 ) -> int:
     # Plan 06-04 / D-02 / SC #4: NO local try/except for ConfigMissing /
     # ConfigInvalid / MissingEnvVar. Let these propagate to cli/__init__.py:
     # 231-235 (WorkJournalError branch) so the failure-notify ladder fires.
-    # The previous `except ConfigError: print(...); return 1` block (now removed)
-    # block bypassed the ladder and was the exact BLOCKER bug 06-04 fixes.
     cfg = Config.load()
 
     results = [
@@ -101,6 +223,15 @@ def cmd_doctor(
         _check("copilot_cli", _check_copilot_cli),
         _check("state", _check_state),
         _check("last_run_age", _check_last_run_age),
+        # Plan 06-05 (D-13): per-field validations
+        _check("journal_output_dir", lambda: _check_journal_output_dir(cfg)),
+        _check("claude_sessions_path", lambda: _check_claude_sessions_path(cfg)),
+        _check("copilot_sessions_path", lambda: _check_copilot_sessions_path(cfg)),
+        _check("timezone", lambda: _check_timezone(cfg)),
+        _check("ado_probe", lambda: _check_ado_probe(cfg)),
+        # Plan 06-05 (D-13): effective-config block printed as a check entry so
+        # it appears inline with the rest of the report.
+        _check("effective_config", lambda: "\n" + _format_effective_config(cfg)),
     ]
 
     if test_notify:
