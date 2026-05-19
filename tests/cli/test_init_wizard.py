@@ -583,6 +583,73 @@ def test_stale_tmp_unlinked_at_start(
     assert target.exists()
 
 
+def test_ado_prompts_default_to_msazure_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Wizard UX item 1: hardcoded defaults for ADO org/project, not for email.
+
+    - _prompt_ado_org(current=None) passes default="msazure" to questionary.text
+    - _prompt_ado_project(current=None) passes default="One"
+    - _prompt_ado_user_email(current=None) still passes default="" (no default)
+    - When `current` IS provided, it WINS over the hardcoded default (D-09).
+    """
+    from work_journal.cli.init import (
+        _prompt_ado_org,
+        _prompt_ado_project,
+        _prompt_ado_user_email,
+    )
+
+    captured: dict[str, Any] = {}
+
+    class _CaptureFake:
+        def text(self, label: str = "", default: str = "", validate: Any = None) -> Any:
+            # Record the default kwarg, and return the default verbatim so the
+            # helper's return value reflects what would happen at a real
+            # "hit Enter" interaction.
+            captured["default"] = default
+            captured["label"] = label
+            return _ScriptedPrompt(default)
+
+        def select(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+        def confirm(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+    monkeypatch.setattr(init_mod, "questionary", _CaptureFake())
+
+    # _prompt_ado_org() with no current -> default "msazure", returns "msazure".
+    result = _prompt_ado_org()
+    assert captured["default"] == "msazure", (
+        f"expected default='msazure', got {captured['default']!r}"
+    )
+    assert result == "msazure"
+
+    # _prompt_ado_project() with no current -> default "One", returns "One".
+    result = _prompt_ado_project()
+    assert captured["default"] == "One", (
+        f"expected default='One', got {captured['default']!r}"
+    )
+    assert result == "One"
+
+    # _prompt_ado_user_email() with no current -> default "" (no default).
+    result = _prompt_ado_user_email()
+    assert captured["default"] == "", (
+        f"expected default='' for email (no hardcoded default), "
+        f"got {captured['default']!r}"
+    )
+    assert result == ""
+
+    # `current` wins over the hardcoded default (D-09 preserves reconfigure semantics).
+    _prompt_ado_org(current="acme")
+    assert captured["default"] == "acme", (
+        f"expected current='acme' to win over hardcoded default, "
+        f"got {captured['default']!r}"
+    )
+    _prompt_ado_project(current="MyOtherProject")
+    assert captured["default"] == "MyOtherProject"
+
+
 def test_ado_org_rejects_slash_and_whitespace(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -272,7 +272,7 @@ def _prompt_ado_org(current: str | None = None) -> str:
 
     answer: str = questionary.text(
         _label("Azure DevOps organization", current),
-        default=current or "",
+        default=current or "msazure",
         validate=_validate,
     ).unsafe_ask()
     return answer.strip()
@@ -286,7 +286,7 @@ def _prompt_ado_project(current: str | None = None) -> str:
 
     answer: str = questionary.text(
         _label("Azure DevOps project", current),
-        default=current or "",
+        default=current or "One",
         validate=_validate,
     ).unsafe_ask()
     return answer.strip()
