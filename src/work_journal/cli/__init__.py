@@ -231,7 +231,11 @@ def main(argv: list[str] | None = None) -> int:
     except WorkJournalError as e:
         log.error("cli.work_journal_error", error=str(e))
         _safe_notify(e, run_id)
-        print(f"\nERROR: {e}", file=sys.stderr)
+        # D-02 / Plan 06-04: surface the exception class name so a human reading
+        # the terminal sees what kind of failure happened (e.g. "ConfigMissing"
+        # vs. "ConfigInvalid" vs. "MissingEnvVar"). The _safe_notify call above
+        # is what fires the failure-notify ladder.
+        print(f"\nERROR: {type(e).__name__}: {e}", file=sys.stderr)
         return EXIT_GENERIC_ERROR
     except Exception as e:  # noqa: BLE001 — top-level safety net
         log.exception("cli.unhandled", error=str(e))

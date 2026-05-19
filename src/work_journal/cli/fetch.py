@@ -4,7 +4,7 @@ Per .planning/phases/02-sources/02-CONTEXT.md Pivot 2026-05-08, `<source>`
 accepts ado | claude | copilot only. M365 sources are v2-deferred.
 
 Window computation: `--date YYYY-MM-DD` shorthand uses local-tz day partition
-via `cfg.local_tz` (resolved at `Config.from_env` by tzlocal — Phase 4 Plan 01).
+via `cfg.local_tz` (resolved at `Config.load()` by tzlocal — Plan 06-02).
 `--start ISO --end ISO` overrides for ad-hoc queries; both must be tz-aware.
 
 Exit codes:
@@ -24,7 +24,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from work_journal.config import Config, ConfigError, load_dotenv_if_present
+from work_journal.config import Config
 from work_journal.obs import get_logger
 from work_journal.sources.base import ActivityItem, FetchResult
 from work_journal.sources.registry import V1_SOURCE_NAMES, build_source
@@ -99,12 +99,10 @@ def cmd_fetch(
         )
         return 1
 
-    env = load_dotenv_if_present()
-    try:
-        cfg = Config.from_env(env=env)
-    except ConfigError as e:
-        print(f"ERROR: config -- {e}")
-        return 1
+    # Plan 06-04: NO local try/except for ConfigMissing/ConfigInvalid/MissingEnvVar.
+    # Let them propagate to cli/__init__.py:231-235 so the failure-notify ladder
+    # fires (D-02 / SC #4).
+    cfg = Config.load()
 
     # Window: --date takes precedence; else --start/--end pair; else today's local day.
     # Timezone resolution for --date: --tz > cfg.local_tz (D-07).

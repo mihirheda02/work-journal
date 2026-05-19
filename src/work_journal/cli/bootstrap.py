@@ -13,7 +13,7 @@ from __future__ import annotations
 import httpx
 
 from work_journal import auth, state
-from work_journal.config import Config, load_dotenv_if_present
+from work_journal.config import Config
 from work_journal.notify.teams import ChatScopeMissing, resolve_notes_to_self_chat_id
 from work_journal.obs import get_logger
 
@@ -25,11 +25,13 @@ PROBE_TIMEOUT_SEC = 15.0
 
 
 def cmd_bootstrap(run_id: str) -> int:
-    env = load_dotenv_if_present()
-    cfg = Config.from_env(env=env)
+    # Plan 06-04: no local try/except for ConfigMissing/ConfigInvalid/MissingEnvVar.
+    # Let them propagate to cli/__init__.py:231-235 (WorkJournalError branch)
+    # so the failure-notify ladder fires.
+    cfg = Config.load()
 
     print(f"\nwork-journal bootstrap (run {run_id})")
-    print(f"  ado:    {cfg.ado_org}")
+    print(f"  ado:    {cfg.ado.org}")
     print("  auth:   borrowing tokens from `az` CLI (run `az login` first if this fails)")
     print()
 
@@ -53,7 +55,7 @@ def cmd_bootstrap(run_id: str) -> int:
     print(f"  [OK] Graph: {me.get('userPrincipalName') or me.get('displayName')}")
 
     print("Validating ADO access (GET /_apis/connectionData)...")
-    ado_url = ADO_PROBE_URL_TEMPLATE.format(org=cfg.ado_org)
+    ado_url = ADO_PROBE_URL_TEMPLATE.format(org=cfg.ado.org)
     r = httpx.get(
         ado_url,
         headers={"Authorization": f"Bearer {ado_token}"},

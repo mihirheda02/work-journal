@@ -18,8 +18,25 @@ class _StubSource:
 
 
 def _set_min_env(monkeypatch, tmp_path):
-    # Real env-var name per src/work_journal/config.py.
-    monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "myorg")
+    # Phase 6 Plan 04: Config is loaded from a config.toml under user_config_dir.
+    config_dir = tmp_path / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr("platformdirs.user_config_dir", lambda *a, **kw: str(config_dir))
+    monkeypatch.setattr("platformdirs.user_data_dir", lambda *a, **kw: str(data_dir))
+    monkeypatch.setattr("platformdirs.user_log_dir", lambda *a, **kw: str(log_dir))
+    (config_dir / "config.toml").write_text(
+        'schema_version = 1\n'
+        '[ado]\norg = "myorg"\nproject = "p"\nuser_email = "u@x.com"\n'
+        '[claude]\nenabled = false\n'
+        '[copilot]\nenabled = false\n'
+        '[journal]\noutput_dir = "%s"\ntimezone = "UTC"\n'
+        % (str(tmp_path).replace("\\", "/")),
+        encoding="utf-8",
+    )
     monkeypatch.chdir(tmp_path)
 
 

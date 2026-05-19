@@ -45,9 +45,26 @@ def _make_result(source_name="claude", status="ok", items=None, error=None):
 
 
 def _set_min_env(monkeypatch, tmp_path):
-    """Provide the minimum env for Config.from_env() to succeed."""
-    monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "myorg")
-    monkeypatch.chdir(tmp_path)  # avoid picking up a stray .env from the repo root
+    """Provide the minimum env for Config.load() to succeed (Phase 6 Plan 04)."""
+    config_dir = tmp_path / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr("platformdirs.user_config_dir", lambda *a, **kw: str(config_dir))
+    monkeypatch.setattr("platformdirs.user_data_dir", lambda *a, **kw: str(data_dir))
+    monkeypatch.setattr("platformdirs.user_log_dir", lambda *a, **kw: str(log_dir))
+    (config_dir / "config.toml").write_text(
+        'schema_version = 1\n'
+        '[ado]\norg = "myorg"\nproject = "p"\nuser_email = "u@x.com"\n'
+        '[claude]\nenabled = false\n'
+        '[copilot]\nenabled = false\n'
+        '[journal]\noutput_dir = "%s"\ntimezone = "UTC"\n'
+        % (str(tmp_path).replace("\\", "/")),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
 
 
 def test_fetch_unknown_source_argparse_rejects(tmp_path, monkeypatch, capsys):
@@ -258,6 +275,17 @@ def test_fetch_no_tz_flag_uses_cfg_local_tz(tmp_path, monkeypatch, capsys):
     from work_journal.cli import fetch as fetch_mod
 
     _set_min_env(monkeypatch, tmp_path)
+    # Rewrite the seeded config.toml WITHOUT a [journal].timezone field so the
+    # loader falls back to tzlocal.get_localzone (which we monkeypatch below).
+    (tmp_path / "config" / "config.toml").write_text(
+        'schema_version = 1\n'
+        '[ado]\norg = "myorg"\nproject = "p"\nuser_email = "u@x.com"\n'
+        '[claude]\nenabled = false\n'
+        '[copilot]\nenabled = false\n'
+        '[journal]\noutput_dir = "%s"\n'
+        % (str(tmp_path).replace("\\", "/")),
+        encoding="utf-8",
+    )
     monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("America/Los_Angeles"))
     monkeypatch.setattr(
         fetch_mod,

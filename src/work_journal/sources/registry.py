@@ -27,7 +27,7 @@ def build_sources(cfg: Config) -> dict[str, Source]:
     copilot) need no config; ado needs the org slug.
     """
     return {
-        "ado": AdoSource(org=cfg.ado_org),
+        "ado": AdoSource(org=cfg.ado.org),
         "claude": ClaudeSource(),
         "copilot": CopilotSource(),
     }

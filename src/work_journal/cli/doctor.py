@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from work_journal import auth, state
-from work_journal.config import Config, ConfigError, load_dotenv_if_present
+from work_journal.config import Config
 from work_journal.journal.onedrive import resolve_onedrive_root
 from work_journal.notify.teams import (  # B1: import direct from teams module (ladder does not re-export it)
     notify_teams,
@@ -87,12 +87,12 @@ def _check_last_run_age() -> str:
 def cmd_doctor(
     run_id: str, *, test_notify: bool = False, as_json: bool = False
 ) -> int:
-    try:
-        env = load_dotenv_if_present()
-        cfg = Config.from_env(env=env)
-    except ConfigError as e:
-        print(f"FAIL: config — {e}")
-        return 1
+    # Plan 06-04 / D-02 / SC #4: NO local try/except for ConfigMissing /
+    # ConfigInvalid / MissingEnvVar. Let these propagate to cli/__init__.py:
+    # 231-235 (WorkJournalError branch) so the failure-notify ladder fires.
+    # The previous `except ConfigError: print(...); return 1` block (now removed)
+    # block bypassed the ladder and was the exact BLOCKER bug 06-04 fixes.
+    cfg = Config.load()
 
     results = [
         _check("token_cache", lambda: _check_token_cache(cfg)),

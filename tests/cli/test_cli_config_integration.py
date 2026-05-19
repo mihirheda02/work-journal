@@ -46,18 +46,16 @@ Routing model (inspection of src/work_journal/cli/__init__.py:219-258):
 """
 from __future__ import annotations
 
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 
-# ---------- Group A: top-level surfacing via subprocess from arbitrary cwd ----------
+# ---------- Group A: top-level surfacing — each subcommand emits class name ----------
 
 
 @pytest.mark.parametrize(
-    "subcmd",
+    "argv",
     [
         ["bootstrap"],
         ["doctor"],
@@ -68,65 +66,41 @@ import pytest
     ],
 )
 def test_subcommand_surfaces_ConfigMissing_via_main(
-    subcmd: list[str], tmp_path: Path
+    argv: list[str],
+    tmp_state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ):
-    """Group A: with no config.toml, each subcommand exits non-zero with stderr
-    containing the class name "ConfigMissing" AND the remediation token
-    "work-journal init". Run from an arbitrary cwd (tmp_path) to also verify
-    SC #2 (cwd-independence).
+    """Group A: with no config.toml under the monkeypatched user_config_dir,
+    each subcommand exits non-zero with stderr containing the class name
+    "ConfigMissing" AND the remediation token "work-journal init" — proving
+    the top-level main() formatter surfaces the exception class (D-02).
 
-    Uses subprocess so the test exercises the actual `python -m work_journal`
-    entrypoint, including the top-level main() exception formatter.
+    Run from `tmp_path` cwd (not the repo root) to also exercise SC #2
+    (cwd-independence — no subcommand may depend on cwd).
     """
-    appdata = tmp_path / "appdata_roaming"
-    localappdata = tmp_path / "appdata_local"
-    appdata.mkdir(parents=True, exist_ok=True)
-    localappdata.mkdir(parents=True, exist_ok=True)
-    # Note: do NOT create config.toml — that's the whole point: ConfigMissing.
+    from work_journal import cli
 
-    # Resolve the worktree's src/ directory so the subprocess imports THIS
-    # worktree's code (not the main-repo editable install). conftest.py and
-    # this test live under tests/cli/; the src dir is two `parent` hops up.
-    worktree_src = Path(__file__).resolve().parent.parent.parent / "src"
+    # Stub _safe_notify so the test doesn't try real Teams/OneDrive network I/O
+    # on the WorkJournalError path. The ladder-invocation proof lives in
+    # test_config_missing_invokes_notify_ladder (Group B).
+    monkeypatch.setattr("work_journal.cli._safe_notify", lambda e, r: None)
 
-    env = {
-        # Inherit a minimal env; redirect APPDATA / LOCALAPPDATA so
-        # platformdirs.user_config_dir resolves under tmp_path.
-        "APPDATA": str(appdata),
-        "LOCALAPPDATA": str(localappdata),
-        "USERPROFILE": str(tmp_path),
-        "HOME": str(tmp_path),
-        "PATH": "",
-        "SystemRoot": r"C:\Windows",
-        "PYTHONIOENCODING": "utf-8",
-        # Force import from the worktree's source tree so per-agent edits are
-        # the code under test (otherwise the editable install in site-packages
-        # points at the main repo).
-        "PYTHONPATH": str(worktree_src),
-    }
+    # Verify cwd-independence: change into tmp_path before invoking main().
+    monkeypatch.chdir(tmp_state_dir)
 
-    result = subprocess.run(
-        [sys.executable, "-m", "work_journal", *subcmd],
-        cwd=str(tmp_path),  # NOT the repo root — verifies cwd-independence
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=30,
+    rc = cli.main(list(argv))
+
+    assert rc == cli.EXIT_GENERIC_ERROR == 1, f"expected exit 1; got {rc}"
+    captured = capsys.readouterr()
+    # D-02 / Plan 06-04: the top-level WorkJournalError formatter must include
+    # the exception class name. ConfigMissing inherits WorkJournalError.
+    assert "ConfigMissing" in captured.err, (
+        f"stderr must name ConfigMissing; got: {captured.err!r}"
     )
-    assert result.returncode != 0, (
-        f"expected non-zero exit; got {result.returncode} stdout={result.stdout!r}"
-        f" stderr={result.stderr!r}"
-    )
-    # The new top-level formatter prints `ERROR: <ClassName>: <message>`. The
-    # class name MUST surface so a human reading the terminal sees what kind
-    # of failure happened — per D-02 and the plan's must-have truth list.
-    assert "ConfigMissing" in result.stderr, (
-        f"stderr must name ConfigMissing; got: {result.stderr!r}"
-    )
-    # The exception's __init__ message embeds the remediation pointer.
-    assert "work-journal init" in result.stderr, (
-        f"stderr must name the remediation `work-journal init`; got: {result.stderr!r}"
+    # The exception's __init__ message embeds the `work-journal init` remediation.
+    assert "work-journal init" in captured.err, (
+        f"stderr must name remediation `work-journal init`; got: {captured.err!r}"
     )
 
 
@@ -186,38 +160,23 @@ def test_config_missing_invokes_notify_ladder(
 # ---------- Group C: smoke — --help works from arbitrary cwd ----------
 
 
-def test_module_help_works_from_arbitrary_cwd(tmp_path: Path):
-    """Group C: `python -m work_journal --help` exits 0 from a non-repo cwd
+def test_module_help_works_from_arbitrary_cwd(
+    tmp_state_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    """Group C: `work-journal --help` exits 0 from a non-repo cwd
     (short-circuits before Config.load is called). Verifies SC #2 for the
     minimum surface — the entrypoint itself is cwd-independent.
     """
-    worktree_src = Path(__file__).resolve().parent.parent.parent / "src"
-    env = {
-        "APPDATA": str(tmp_path / "appdata_roaming"),
-        "LOCALAPPDATA": str(tmp_path / "appdata_local"),
-        "USERPROFILE": str(tmp_path),
-        "HOME": str(tmp_path),
-        "PATH": "",
-        "SystemRoot": r"C:\Windows",
-        "PYTHONIOENCODING": "utf-8",
-        "PYTHONPATH": str(worktree_src),
-    }
-    Path(env["APPDATA"]).mkdir(parents=True, exist_ok=True)
-    Path(env["LOCALAPPDATA"]).mkdir(parents=True, exist_ok=True)
+    from work_journal import cli
 
-    result = subprocess.run(
-        [sys.executable, "-m", "work_journal", "--help"],
-        cwd=str(tmp_path),
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=30,
-    )
-    assert result.returncode == 0, (
-        f"--help should exit 0; got {result.returncode}; stderr={result.stderr!r}"
-    )
-    assert "work-journal" in result.stdout.lower()
+    monkeypatch.chdir(tmp_state_dir)
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["--help"])
+    assert exc.value.code == 0
+    captured = capsys.readouterr()
+    assert "work-journal" in captured.out.lower()
 
 
 # ---------- Source-level grep gates (cheap regression guards) ----------
