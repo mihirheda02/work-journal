@@ -1,39 +1,52 @@
 # scripts\tests\Wrappers.Tests.ps1 -- Pester 5.x smoke test for wrapper template structure.
 #
-# Smoke-only by design (per 05-VALIDATION.md): single-user tool, asserts the structural
-# contract from 05-RESEARCH.md Section 9 + 05-PATTERNS.md. No real subprocess execution.
+# Smoke-only by design (per 05-VALIDATION.md / 08-VALIDATION.md): single-user tool,
+# asserts the structural contract from 05-RESEARCH.md Section 9 + 05-PATTERNS.md +
+# Phase 8 D-B3 (token rewrite). No real subprocess execution. Manual-only;
+# not run in CI.
+#
+# Phase 8 D-B3 rewrite: invocation form is now
+#   & '{{WORK_JOURNAL_EXE}}' run|heartbeat
+# (no `python -m work_journal`, no `$repoRoot`). Templates live in the packaged
+# `src/work_journal/resources/scripts/` folder; the in-repo `scripts/` rendered
+# outputs were deleted (Phase 8 renders to %LOCALAPPDATA%, not the repo).
 #
 # Run: Invoke-Pester scripts/tests/Wrappers.Tests.ps1 -Output Minimal
 
 BeforeAll {
-    $script:daily = Get-Content "$PSScriptRoot\..\run-daily.ps1.template" -Raw
-    $script:hb    = Get-Content "$PSScriptRoot\..\run-heartbeat.ps1.template" -Raw
+    $script:templateRoot = "$PSScriptRoot\..\..\src\work_journal\resources\scripts"
+    $script:daily = Get-Content "$script:templateRoot\run-daily.ps1.template" -Raw
+    $script:hb    = Get-Content "$script:templateRoot\run-heartbeat.ps1.template" -Raw
 }
 
 Describe 'run-daily.ps1.template' {
-    It 'contains the {{REPO_ROOT}} placeholder' {
-        $script:daily | Should -Match '\{\{REPO_ROOT\}\}'
+    It 'contains the {{WORK_JOURNAL_EXE}} placeholder (D-B3 token)' {
+        $script:daily | Should -Match '\{\{WORK_JOURNAL_EXE\}\}'
     }
 
     It 'contains the {{COPILOT_DIR}} placeholder' {
         $script:daily | Should -Match '\{\{COPILOT_DIR\}\}'
     }
 
-    It 'invokes python -m work_journal run (NOT work-journal.exe)' {
-        $script:daily | Should -Match '-m work_journal run'
-        $script:daily | Should -Not -Match 'work-journal\.exe'
+    It 'does NOT contain the legacy {{REPO_ROOT}} placeholder (D-B3 regression guard)' {
+        $script:daily | Should -Not -Match '\{\{REPO_ROOT\}\}'
     }
 
-    It 'sets ErrorActionPreference = Stop (fail loud on broken venv)' {
+    It 'invokes & ''{{WORK_JOURNAL_EXE}}'' run (NOT python -m work_journal)' {
+        $script:daily | Should -Match "&\s*'\{\{WORK_JOURNAL_EXE\}\}'\s+run"
+        $script:daily | Should -Not -Match '-m\s+work_journal'
+    }
+
+    It 'sets ErrorActionPreference = Stop (fail loud on broken invocation)' {
         $script:daily | Should -Match "\`$ErrorActionPreference = 'Stop'"
     }
 
-    It 'prepends $copilotDir to $env:PATH (D-03 stripped-PATH mitigation)' {
-        $script:daily | Should -Match '\$env:PATH = "\$copilotDir;\$env:PATH"'
+    It 'prepends the Copilot dir to $env:PATH (D-03 stripped-PATH mitigation)' {
+        $script:daily | Should -Match "\`$env:PATH = '\{\{COPILOT_DIR\}\};'\s*\+\s*\`$env:PATH"
     }
 
-    It 'exits with the captured $rc (NOT exit 0)' {
-        $script:daily | Should -Match 'exit \$rc'
+    It 'exits with the captured exit code (NOT exit 0)' {
+        $script:daily | Should -Match 'exit \$LASTEXITCODE'
         $script:daily | Should -Not -Match '(?m)^\s*exit 0\s*$'
     }
 
@@ -45,24 +58,29 @@ Describe 'run-daily.ps1.template' {
 }
 
 Describe 'run-heartbeat.ps1.template' {
-    It 'contains the {{REPO_ROOT}} placeholder' {
-        $script:hb | Should -Match '\{\{REPO_ROOT\}\}'
+    It 'contains the {{WORK_JOURNAL_EXE}} placeholder (D-B3 token)' {
+        $script:hb | Should -Match '\{\{WORK_JOURNAL_EXE\}\}'
     }
 
     It 'contains the {{COPILOT_DIR}} placeholder' {
         $script:hb | Should -Match '\{\{COPILOT_DIR\}\}'
     }
 
-    It 'invokes python -m work_journal heartbeat' {
-        $script:hb | Should -Match '-m work_journal heartbeat'
+    It 'does NOT contain the legacy {{REPO_ROOT}} placeholder (D-B3 regression guard)' {
+        $script:hb | Should -Not -Match '\{\{REPO_ROOT\}\}'
+    }
+
+    It 'invokes & ''{{WORK_JOURNAL_EXE}}'' heartbeat (NOT python -m work_journal)' {
+        $script:hb | Should -Match "&\s*'\{\{WORK_JOURNAL_EXE\}\}'\s+heartbeat"
+        $script:hb | Should -Not -Match '-m\s+work_journal'
     }
 
     It 'sets ErrorActionPreference = Stop' {
         $script:hb | Should -Match "\`$ErrorActionPreference = 'Stop'"
     }
 
-    It 'prepends $copilotDir to $env:PATH (D-03)' {
-        $script:hb | Should -Match '\$env:PATH = "\$copilotDir;\$env:PATH"'
+    It 'prepends the Copilot dir to $env:PATH (D-03)' {
+        $script:hb | Should -Match "\`$env:PATH = '\{\{COPILOT_DIR\}\};'\s*\+\s*\`$env:PATH"
     }
 
     It 'branches on $rc -eq 3 (EXIT_HEARTBEAT_STALE contract)' {
