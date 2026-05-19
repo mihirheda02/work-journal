@@ -12,10 +12,11 @@ import os
 import re
 import tomllib
 from pathlib import Path
+from typing import Mapping
 from zoneinfo import ZoneInfo
 
 import platformdirs
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from work_journal.exceptions import ConfigInvalid, ConfigMissing, MissingEnvVar
 
@@ -51,20 +52,22 @@ class ConfigClaude(BaseModel):
     enabled: bool
     sessions_path: Path | None = None
 
-    @field_validator("sessions_path")
-    @classmethod
-    def _required_when_enabled(cls, v: Path | None, info) -> Path | None:
+    @model_validator(mode="after")
+    def _enabled_requires_sessions_path(self) -> "ConfigClaude":
         # D-05: enabled=true requires sessions_path; enabled=false leaves it free.
-        if info.data.get("enabled") and v is None:
+        # Uses model_validator (not field_validator) so the rule fires even when
+        # sessions_path is omitted entirely from the TOML (field_validator on a
+        # field with a default value only runs when the field is present in input).
+        if self.enabled and self.sessions_path is None:
             raise ValueError("sessions_path required when enabled=true")
-        return v
+        return self
 
 
 class ConfigCopilot(BaseModel):
     """Same contract as Claude — enabled + sessions_path with D-05 validator.
 
     Declared as its own class (not a subclass) so pydantic v2 attaches the
-    validator to *this* model's field. Subclass-inheritance of field_validators
+    validator to *this* model's field. Subclass-inheritance of validators
     can be surprising; an explicit duplicate keeps the validation path obvious.
     """
 
@@ -72,13 +75,12 @@ class ConfigCopilot(BaseModel):
     enabled: bool
     sessions_path: Path | None = None
 
-    @field_validator("sessions_path")
-    @classmethod
-    def _required_when_enabled(cls, v: Path | None, info) -> Path | None:
+    @model_validator(mode="after")
+    def _enabled_requires_sessions_path(self) -> "ConfigCopilot":
         # D-05 — see ConfigClaude.
-        if info.data.get("enabled") and v is None:
+        if self.enabled and self.sessions_path is None:
             raise ValueError("sessions_path required when enabled=true")
-        return v
+        return self
 
 
 class ConfigJournal(BaseModel):
@@ -138,8 +140,13 @@ class Config(BaseModel):
         return load(path)
 
 
-def _expand_env_vars(value: str, env: dict[str, str]) -> str:
-    """Expand ${VAR} tokens; raise MissingEnvVar(var_name) for unresolved (D-04 + D-12)."""
+def _expand_env_vars(value: str, env: Mapping[str, str]) -> str:
+    """Expand ${VAR} tokens; raise MissingEnvVar(var_name) for unresolved (D-04 + D-12).
+
+    Accepts a Mapping (not just dict) so callers can pass `os.environ` directly,
+    which on Windows performs case-insensitive lookups (critical for
+    env vars like %OneDriveCommercial% that Windows normalizes to uppercase).
+    """
 
     def _sub(m: re.Match[str]) -> str:
         name = m.group(1)
@@ -177,7 +184,12 @@ def load(path: Path | None = None) -> Config:
     # D-04: expand ${VAR} in journal.output_dir BEFORE pydantic validation so
     # MissingEnvVar surfaces with the variable name (not a path-derived error
     # later). Loader-level — single resolution site per D-12.
-    env = dict(os.environ)
+    # Use os.environ directly (not dict(os.environ)) so Windows' native
+    # case-insensitive env-var lookup is preserved — `os.environ["OneDriveCommercial"]`
+    # resolves the same as `os.environ["ONEDRIVECOMMERCIAL"]`. Snapshotting
+    # into a plain dict loses that property and silently breaks the
+    # `${OneDriveCommercial}` template on real laptops.
+    env: Mapping[str, str] = os.environ
     journal_section = raw.get("journal", {})
     output_dir_raw = journal_section.get("output_dir", "")
     if isinstance(output_dir_raw, str) and "${" in output_dir_raw:
