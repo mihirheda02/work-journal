@@ -420,9 +420,28 @@ def _prompt_journal_output_dir(current: str | None = None) -> str:
     exist, offers to create it (D-06); on No, re-prompts for an alternative.
     """
     default = current or "${OneDriveCommercial}/work-journal"
+    # Quick-task 260519-g8e item 2: surface what `${VAR}` resolves to on this
+    # machine so the user sees the absolute path before hitting Enter.
+    # Only triggers when the default carries a literal `${...}` reference;
+    # absolute paths (typical `current=...` reconfigure case) get no hint.
+    if "${" in default:
+        resolved_default = os.path.expandvars(default).replace("\\", "/")
+        if "${" in resolved_default:
+            # Var unset — expansion left the ${VAR} token untouched.
+            hint = " [resolves to: <unset>]"
+        else:
+            hint = f" [resolves to: {resolved_default}]"
+    else:
+        hint = ""
+    # `_label` always returns a trailing colon — splice the hint in BEFORE it.
+    base_label = _label("Journal output directory (literal ${VAR} template OK)", current)
+    if base_label.endswith(":"):
+        prompt_label = base_label[:-1] + hint + ":"
+    else:
+        prompt_label = base_label + hint
     while True:
         raw: str = questionary.text(
-            _label("Journal output directory (literal ${VAR} template OK)", current),
+            prompt_label,
             default=default,
         ).unsafe_ask()
         raw = raw.strip()
