@@ -81,6 +81,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     sub.add_parser(
+        "install-schedule",
+        help="Register Daily + Heartbeat Windows Scheduled Tasks under \\WorkJournal\\",
+    )
+    sub.add_parser(
+        "uninstall-schedule",
+        help="Remove Daily + Heartbeat Scheduled Tasks (idempotent; no state touched)",
+    )
+
+    sub.add_parser(
         "heartbeat",
         help=(
             "Weekly staleness check (NOTIF-03 / D-07): exit non-zero + Event Log "
@@ -215,6 +224,14 @@ def main(argv: list[str] | None = None) -> int:
                 write_default=args.write_default,
                 reconfigure=args.reconfigure,
             )
+        if args.cmd == "install-schedule":
+            from work_journal.cli.install_schedule import cmd_install_schedule
+
+            return cmd_install_schedule(run_id=run_id)
+        if args.cmd == "uninstall-schedule":
+            from work_journal.cli.uninstall_schedule import cmd_uninstall_schedule
+
+            return cmd_uninstall_schedule(run_id=run_id)
         if args.cmd == "heartbeat":
             from work_journal.cli.heartbeat import cmd_heartbeat
 

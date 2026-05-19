@@ -137,7 +137,14 @@ def fake_pipx_paths(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
             # Plan 03 hasn't landed yet — skip this attribute path.
             continue
         # `raising=False` so absent attribute (extremely unlikely once the
-        # module imports) doesn't crash the fixture.
-        monkeypatch.setattr(f"{module_path}.which", fake_which, raising=False)
+        # module imports) doesn't crash the fixture. Wrapped in try/except
+        # because monkeypatch resolves the dotted path via import — modules
+        # that don't import `shutil` at all (e.g. uninstall_schedule, which
+        # has no shell-out to non-PS binaries) raise ImportError here, which
+        # is benign for those tests.
+        try:
+            monkeypatch.setattr(f"{module_path}.which", fake_which, raising=False)
+        except ImportError:
+            continue
 
     return fake_paths
