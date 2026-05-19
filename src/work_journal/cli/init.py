@@ -317,9 +317,18 @@ def _prompt_ado_with_probe(current: dict[str, Any] | None = None) -> dict[str, s
         org = _prompt_ado_org(current.get("ado_org"))
         project = _prompt_ado_project(current.get("ado_project"))
         email = _prompt_ado_user_email(current.get("ado_user_email"))
+        # Quick-task 260519-g8e item 3: surface that the wizard is about to
+        # hit the network so the user knows why it pauses. Pre-probe message
+        # goes to stderr (matches the existing ADO-probe-failed messages).
+        print(
+            f"Probing Azure DevOps ({org}/{project})...",
+            file=sys.stderr,
+            flush=True,
+        )
         try:
             _probe_ado(org)
         except (httpx.HTTPError, AuthExpired) as e:
+            print(f"  ✗ {e}", file=sys.stderr, flush=True)
             last_err = e
             remaining = MAX_ADO_PROBE_RETRIES - attempt
             log.warning(
@@ -339,6 +348,7 @@ def _prompt_ado_with_probe(current: dict[str, Any] | None = None) -> dict[str, s
                     file=sys.stderr,
                 )
             continue
+        print("  ✓ reachable", file=sys.stderr, flush=True)
         log.info("init.ado_probe_ok", org=org)
         return {
             "ado_org": org,
