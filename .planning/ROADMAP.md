@@ -130,12 +130,12 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   4. A missing or malformed `config.toml` raises `ConfigMissing` or `ConfigInvalid` and surfaces through the existing failure-notify ladder with a remediation message that names `work-journal init` (not a Python stack trace), and a missing required env var (e.g., `OneDriveCommercial`) raises `MissingEnvVar` naming the variable
   5. Runtime resources (Copilot prompt template, PowerShell wrapper templates, config schema) load via `importlib.resources` from the installed wheel — verified by deleting the source checkout after install and confirming `work-journal dry-run --date YYYY-MM-DD` still succeeds against the installed wheel
 **Plans**: 6 plans
-- [ ] 06-01-PLAN.md — Add ConfigMissing, ConfigInvalid, MissingEnvVar exception classes (CFG-04)
-- [ ] 06-02-PLAN.md — Rewrite config.py: pydantic v2 schema + TOML loader + env-var expansion (CFG-01, CFG-02, CFG-03, CFG-05, CWD-02)
-- [ ] 06-03-PLAN.md — Relocate runtime resources under src/work_journal/resources/ and migrate to importlib.resources (PKG-03, PKG-04)
-- [ ] 06-04-PLAN.md — CWD-independence audit + replace Config.from_env with Config.load() across all CLI subcommands (CWD-01, CWD-03, CFG-04)
-- [ ] 06-05-PLAN.md — Doctor: print effective-config TOML block + per-field validations (CFG-04)
-- [ ] 06-06-PLAN.md — Bump to 2.0.0, importlib.metadata version, wheel-build integration test (PKG-01, PKG-02, PKG-05)
+- [x] 06-01-PLAN.md — Add ConfigMissing, ConfigInvalid, MissingEnvVar exception classes (CFG-04)
+- [x] 06-02-PLAN.md — Rewrite config.py: pydantic v2 schema + TOML loader + env-var expansion (CFG-01, CFG-02, CFG-03, CFG-05, CWD-02)
+- [x] 06-03-PLAN.md — Relocate runtime resources under src/work_journal/resources/ and migrate to importlib.resources (PKG-03, PKG-04)
+- [x] 06-04-PLAN.md — CWD-independence audit + replace Config.from_env with Config.load() across all CLI subcommands (CWD-01, CWD-03, CFG-04)
+- [x] 06-05-PLAN.md — Doctor: print effective-config TOML block + per-field validations (CFG-04)
+- [x] 06-06-PLAN.md — Bump to 2.0.0, importlib.metadata version, wheel-build integration test (PKG-01, PKG-02, PKG-05)
 **UI hint**: no
 
 ### Phase 7: Init Wizard
