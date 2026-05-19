@@ -272,7 +272,7 @@ def _prompt_ado_org(current: str | None = None) -> str:
 
     answer: str = questionary.text(
         _label("Azure DevOps organization", current),
-        default=current or "",
+        default=current or "msazure",
         validate=_validate,
     ).unsafe_ask()
     return answer.strip()
@@ -286,7 +286,7 @@ def _prompt_ado_project(current: str | None = None) -> str:
 
     answer: str = questionary.text(
         _label("Azure DevOps project", current),
-        default=current or "",
+        default=current or "One",
         validate=_validate,
     ).unsafe_ask()
     return answer.strip()
@@ -317,9 +317,18 @@ def _prompt_ado_with_probe(current: dict[str, Any] | None = None) -> dict[str, s
         org = _prompt_ado_org(current.get("ado_org"))
         project = _prompt_ado_project(current.get("ado_project"))
         email = _prompt_ado_user_email(current.get("ado_user_email"))
+        # Quick-task 260519-g8e item 3: surface that the wizard is about to
+        # hit the network so the user knows why it pauses. Pre-probe message
+        # goes to stderr (matches the existing ADO-probe-failed messages).
+        print(
+            f"Probing Azure DevOps ({org}/{project})...",
+            file=sys.stderr,
+            flush=True,
+        )
         try:
             _probe_ado(org)
         except (httpx.HTTPError, AuthExpired) as e:
+            print(f"  ✗ {e}", file=sys.stderr, flush=True)
             last_err = e
             remaining = MAX_ADO_PROBE_RETRIES - attempt
             log.warning(
@@ -339,6 +348,7 @@ def _prompt_ado_with_probe(current: dict[str, Any] | None = None) -> dict[str, s
                     file=sys.stderr,
                 )
             continue
+        print("  ✓ reachable", file=sys.stderr, flush=True)
         log.info("init.ado_probe_ok", org=org)
         return {
             "ado_org": org,
@@ -420,9 +430,28 @@ def _prompt_journal_output_dir(current: str | None = None) -> str:
     exist, offers to create it (D-06); on No, re-prompts for an alternative.
     """
     default = current or "${OneDriveCommercial}/work-journal"
+    # Quick-task 260519-g8e item 2: surface what `${VAR}` resolves to on this
+    # machine so the user sees the absolute path before hitting Enter.
+    # Only triggers when the default carries a literal `${...}` reference;
+    # absolute paths (typical `current=...` reconfigure case) get no hint.
+    if "${" in default:
+        resolved_default = os.path.expandvars(default).replace("\\", "/")
+        if "${" in resolved_default:
+            # Var unset — expansion left the ${VAR} token untouched.
+            hint = " [resolves to: <unset>]"
+        else:
+            hint = f" [resolves to: {resolved_default}]"
+    else:
+        hint = ""
+    # `_label` always returns a trailing colon — splice the hint in BEFORE it.
+    base_label = _label("Journal output directory (literal ${VAR} template OK)", current)
+    if base_label.endswith(":"):
+        prompt_label = base_label[:-1] + hint + ":"
+    else:
+        prompt_label = base_label + hint
     while True:
         raw: str = questionary.text(
-            _label("Journal output directory (literal ${VAR} template OK)", current),
+            prompt_label,
             default=default,
         ).unsafe_ask()
         raw = raw.strip()

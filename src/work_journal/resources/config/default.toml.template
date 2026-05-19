@@ -9,9 +9,9 @@ schema_version = 1
 
 [ado]
 # Azure DevOps organization name (the slug in dev.azure.com/<org>).
-org = "your-ado-org"
+org = "msazure"
 # Azure DevOps project (display name or slug).
-project = "Your Project"
+project = "One"
 # Your work email — used to filter ADO PRs/work items to your contributions.
 user_email = "you@example.com"
 

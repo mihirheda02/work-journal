@@ -583,6 +583,73 @@ def test_stale_tmp_unlinked_at_start(
     assert target.exists()
 
 
+def test_ado_prompts_default_to_msazure_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Wizard UX item 1: hardcoded defaults for ADO org/project, not for email.
+
+    - _prompt_ado_org(current=None) passes default="msazure" to questionary.text
+    - _prompt_ado_project(current=None) passes default="One"
+    - _prompt_ado_user_email(current=None) still passes default="" (no default)
+    - When `current` IS provided, it WINS over the hardcoded default (D-09).
+    """
+    from work_journal.cli.init import (
+        _prompt_ado_org,
+        _prompt_ado_project,
+        _prompt_ado_user_email,
+    )
+
+    captured: dict[str, Any] = {}
+
+    class _CaptureFake:
+        def text(self, label: str = "", default: str = "", validate: Any = None) -> Any:
+            # Record the default kwarg, and return the default verbatim so the
+            # helper's return value reflects what would happen at a real
+            # "hit Enter" interaction.
+            captured["default"] = default
+            captured["label"] = label
+            return _ScriptedPrompt(default)
+
+        def select(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+        def confirm(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+    monkeypatch.setattr(init_mod, "questionary", _CaptureFake())
+
+    # _prompt_ado_org() with no current -> default "msazure", returns "msazure".
+    result = _prompt_ado_org()
+    assert captured["default"] == "msazure", (
+        f"expected default='msazure', got {captured['default']!r}"
+    )
+    assert result == "msazure"
+
+    # _prompt_ado_project() with no current -> default "One", returns "One".
+    result = _prompt_ado_project()
+    assert captured["default"] == "One", (
+        f"expected default='One', got {captured['default']!r}"
+    )
+    assert result == "One"
+
+    # _prompt_ado_user_email() with no current -> default "" (no default).
+    result = _prompt_ado_user_email()
+    assert captured["default"] == "", (
+        f"expected default='' for email (no hardcoded default), "
+        f"got {captured['default']!r}"
+    )
+    assert result == ""
+
+    # `current` wins over the hardcoded default (D-09 preserves reconfigure semantics).
+    _prompt_ado_org(current="acme")
+    assert captured["default"] == "acme", (
+        f"expected current='acme' to win over hardcoded default, "
+        f"got {captured['default']!r}"
+    )
+    _prompt_ado_project(current="MyOtherProject")
+    assert captured["default"] == "MyOtherProject"
+
+
 def test_ado_org_rejects_slash_and_whitespace(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -963,4 +1030,212 @@ def test_init_then_doctor_green(
     # Stage 3: cmd_doctor exits 0 (SC #1 — fresh wizard produces a doctor-green config).
     rc = cmd_doctor("r2", test_notify=False, as_json=True)
     assert rc == 0, "cmd_doctor must exit 0 immediately after a fresh wizard run (SC #1)"
+
+
+# ---------------------------------------------------------------------------
+# Quick task 260519-g8e: wizard UX polish (3 items)
+# ---------------------------------------------------------------------------
+
+
+def test_journal_dir_label_shows_resolved_path_when_var_set(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Item 2a: when ${OneDriveCommercial} resolves, the prompt label includes
+    `[resolves to: <absolute path>]`. The RETURN value is still the literal
+    template string (Pitfall 4 — never the resolved form)."""
+    monkeypatch.setenv("OneDriveCommercial", "C:/Users/test/OneDrive - Acme")
+
+    captured: dict[str, Any] = {}
+
+    class _CaptureFake:
+        def text(self, label: str = "", default: str = "", validate: Any = None) -> Any:
+            captured.setdefault("label", label)
+            captured.setdefault("default", default)
+            # Return the default verbatim (simulates hit-Enter).
+            return _ScriptedPrompt(default)
+
+        def select(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+        def confirm(self, *a: Any, **kw: Any) -> Any:
+            # Should not be needed: resolved path exists in tmp_path setup below.
+            return _ScriptedPrompt(True)
+
+    # Pre-create the resolved dir so the existence check passes without confirm.
+    resolved_dir = Path("C:/Users/test/OneDrive - Acme/work-journal")
+    # We can't create C:/Users/test on this machine generally; instead point env
+    # at a writable tmp_path subtree.
+    onedrive = tmp_path / "OneDrive - Acme"
+    onedrive.mkdir(parents=True, exist_ok=True)
+    (onedrive / "work-journal").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("OneDriveCommercial", str(onedrive).replace("\\", "/"))
+
+    monkeypatch.setattr(init_mod, "questionary", _CaptureFake())
+    result = init_mod._prompt_journal_output_dir(current=None)
+
+    # Return value is the LITERAL template — Pitfall 4 unchanged.
+    assert result == "${OneDriveCommercial}/work-journal", (
+        f"expected literal template returned, got {result!r}"
+    )
+
+    # Label contains the resolved-path hint.
+    label = captured["label"]
+    expected_hint = f"[resolves to: {str(onedrive).replace(chr(92), '/')}/work-journal]"
+    assert expected_hint in label, (
+        f"expected label to contain {expected_hint!r}, got {label!r}"
+    )
+
+
+def test_journal_dir_label_shows_unset_marker_when_var_unset(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Item 2b: when ${OneDriveCommercial} is unset, label shows
+    `[resolves to: <unset>]`. Existing unset-var guard re-prompts; second
+    answer (absolute existing path) is returned verbatim."""
+    monkeypatch.delenv("OneDriveCommercial", raising=False)
+
+    captured_labels: list[str] = []
+    captured_defaults: list[str] = []
+    call_count = {"n": 0}
+
+    existing = tmp_path / "existing"
+    existing.mkdir(parents=True, exist_ok=True)
+
+    class _CaptureFake:
+        def text(self, label: str = "", default: str = "", validate: Any = None) -> Any:
+            captured_labels.append(label)
+            captured_defaults.append(default)
+            call_count["n"] += 1
+            if call_count["n"] == 1:
+                # First call: the helper offers the literal template default;
+                # we return it as-is to trigger the unset-var re-prompt path.
+                return _ScriptedPrompt("${OneDriveCommercial}/work-journal")
+            # Second call: existing absolute path.
+            return _ScriptedPrompt(str(existing))
+
+        def select(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+        def confirm(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+    monkeypatch.setattr(init_mod, "questionary", _CaptureFake())
+    result = init_mod._prompt_journal_output_dir(current=None)
+
+    assert result == str(existing), (
+        f"expected literal absolute path returned, got {result!r}"
+    )
+
+    # The FIRST label must contain the unset marker.
+    first_label = captured_labels[0]
+    assert "[resolves to: <unset>]" in first_label, (
+        f"expected first label to contain '[resolves to: <unset>]', "
+        f"got {first_label!r}"
+    )
+
+
+def test_journal_dir_label_omits_hint_when_no_var_reference(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Item 2c: when default has no ${VAR} reference (e.g. current is an
+    absolute path), no `[resolves to: ...]` suffix is appended."""
+    existing = tmp_path / "already-absolute"
+    existing.mkdir(parents=True, exist_ok=True)
+
+    captured: dict[str, Any] = {}
+
+    class _CaptureFake:
+        def text(self, label: str = "", default: str = "", validate: Any = None) -> Any:
+            captured["label"] = label
+            captured["default"] = default
+            return _ScriptedPrompt(str(existing))
+
+        def select(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+        def confirm(self, *a: Any, **kw: Any) -> Any:
+            raise AssertionError("not used")
+
+    monkeypatch.setattr(init_mod, "questionary", _CaptureFake())
+    result = init_mod._prompt_journal_output_dir(current=str(existing))
+
+    assert result == str(existing)
+    assert "[resolves to:" not in captured["label"], (
+        f"label should have NO resolves-to hint for absolute default, "
+        f"got {captured['label']!r}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Item 3: ADO probe progress indicator (stderr bracketing _probe_ado)
+# ---------------------------------------------------------------------------
+
+
+def test_ado_probe_progress_success(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mock_ado_probe: None,
+) -> None:
+    """Item 3a: success path prints `Probing Azure DevOps (myorg/MyProject)...`
+    + `✓ reachable` to stderr (flushed)."""
+    answers: list[Any] = ["myorg", "MyProject", "test@example.com"]
+    fake = FakeQuestionary(answers)
+    monkeypatch.setattr(init_mod, "questionary", fake)
+
+    result = init_mod._prompt_ado_with_probe(current=None)
+    assert result == {
+        "ado_org": "myorg",
+        "ado_project": "MyProject",
+        "ado_user_email": "test@example.com",
+    }
+
+    err = capsys.readouterr().err
+    assert "Probing Azure DevOps (myorg/MyProject)..." in err, (
+        f"expected probing message in stderr, got {err!r}"
+    )
+    assert "✓ reachable" in err, (
+        f"expected '✓ reachable' in stderr, got {err!r}"
+    )
+
+
+def test_ado_probe_progress_failure_then_success(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Item 3b: failure path prints `✗ <error>`; subsequent success prints
+    `✓ reachable`. Existing retry/abort logic unchanged."""
+    import httpx
+
+    call_count = {"n": 0}
+
+    def _fail_then_succeed(_org: str) -> None:
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            raise httpx.HTTPError("simulated 502")
+        return None
+
+    monkeypatch.setattr(init_mod, "_probe_ado", _fail_then_succeed)
+
+    # TWO cycles of (org, project, email).
+    answers: list[Any] = [
+        "myorg", "MyProject", "test@example.com",
+        "myorg", "MyProject", "test@example.com",
+    ]
+    fake = FakeQuestionary(answers)
+    monkeypatch.setattr(init_mod, "questionary", fake)
+
+    result = init_mod._prompt_ado_with_probe(current=None)
+    assert result["ado_org"] == "myorg"
+    assert call_count["n"] == 2
+
+    err = capsys.readouterr().err
+    assert "✗ simulated 502" in err, (
+        f"expected '✗ simulated 502' in stderr, got {err!r}"
+    )
+    assert "✓ reachable" in err, (
+        f"expected '✓ reachable' in stderr after recovery, got {err!r}"
+    )
 
