@@ -92,3 +92,52 @@ def fake_onedrive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     od.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("OneDriveCommercial", str(od))
     return od
+
+
+@pytest.fixture
+def fake_pipx_paths(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Phase 8 (CWD-04 / SCHED-01..05): monkeypatch `shutil.which` at the
+    install_schedule / uninstall_schedule module attribute paths to return
+    deterministic Windows-shaped pipx-installed binary paths.
+
+    Per 08-PATTERNS.md §"Mock subprocess pattern", we patch the
+    module-attribute path (not the global `shutil.which`) so the Plan 03
+    modules — once they exist — pick up the override cleanly.
+
+    Opt-in (NOT autouse): tests that exercise the missing-binary error path
+    (e.g. `shutil.which("work-journal") is None` → WorkJournalError) MUST
+    omit this fixture.
+
+    Tolerates the install_schedule / uninstall_schedule modules being absent
+    at fixture-setup time (Plan 01 is RED-gate scaffolding — those modules
+    do not yet exist; they land in Plan 03). When the module is missing,
+    we skip the monkeypatch for that path; the test that needs the override
+    will surface ImportError on its own `from work_journal.cli import main`
+    dispatch, which is the desired RED failure.
+    """
+    fake_paths = {
+        "work-journal": "C:/pipx/bin/work-journal.exe",
+        "copilot": "C:/copilot/copilot.exe",
+    }
+
+    def fake_which(name: str) -> str | None:
+        return fake_paths.get(name)
+
+    for module_path in (
+        "work_journal.cli.install_schedule.shutil",
+        "work_journal.cli.uninstall_schedule.shutil",
+    ):
+        try:
+            # Import the module by attribute path; only patch if it exists.
+            import importlib
+
+            mod_name = module_path.rsplit(".", 1)[0]
+            importlib.import_module(mod_name)
+        except ImportError:
+            # Plan 03 hasn't landed yet — skip this attribute path.
+            continue
+        # `raising=False` so absent attribute (extremely unlikely once the
+        # module imports) doesn't crash the fixture.
+        monkeypatch.setattr(f"{module_path}.which", fake_which, raising=False)
+
+    return fake_paths
