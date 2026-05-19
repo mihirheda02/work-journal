@@ -168,7 +168,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - [x] 08-01-PLAN.md — Wave 0 test scaffolding: tests/test_install_schedule.py + tests/test_uninstall_schedule.py + tests/test_resources_packaging.py + conftest fake_pipx_paths fixture
 - [x] 08-02-PLAN.md — Packaged PowerShell resources: install-tasks.ps1 + uninstall-tasks.ps1 + assert-tasks.ps1 + rewrite run-daily.ps1.template + run-heartbeat.ps1.template (D-A2, D-B1/B3, D-D3)
 - [x] 08-03-PLAN.md — Python CLI modules: cli/install_schedule.py (pre-flight → render → register × 2 → assert) + cli/uninstall_schedule.py (D-D2, D-A1, D-A4)
-- [ ] 08-04-PLAN.md — Wire subparsers + dispatch in cli/__init__.py; update tests/test_resources.py token assertions; create scripts/tests/install-tasks.Tests.ps1; delete v1 scripts/install.ps1 + uninstall.ps1 + rendered wrappers (D-D4)
+- [x] 08-04-PLAN.md — Wire subparsers + dispatch in cli/__init__.py; update tests/test_resources.py token assertions; create scripts/tests/install-tasks.Tests.ps1; delete v1 scripts/install.ps1 + uninstall.ps1 + rendered wrappers (D-D4)
 **UI hint**: no
 
 ### Phase 9: v1→v2 Migration + Teammate Onboarding Docs
