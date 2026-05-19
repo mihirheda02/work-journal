@@ -1,7 +1,7 @@
 ---
 phase: 08-scheduler-registration-subcommand
 verified: 2026-05-19T00:00:00Z
-status: human_needed
+status: passed
 score: 5/5 must-haves verified (automatable); 5 success criteria gated on manual on-laptop smoke
 overrides_applied: 0
 human_verification:
