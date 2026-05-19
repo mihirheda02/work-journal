@@ -1,9 +1,7 @@
-"""Wave 0 xfail stub for idempotent re-run when v2 config already present (MIG-02)."""
+"""Idempotent-re-run test: v2 config already present is a no-op (MIG-02)."""
 from __future__ import annotations
 
 from pathlib import Path
-
-import pytest
 
 _VALID_TOML_TEMPLATE = """\
 schema_version = 1
@@ -31,11 +29,6 @@ window_days = 7
 """
 
 
-@pytest.mark.xfail(
-    reason="Wave 0 stub — implemented in Plan 02 (detect short-circuit)",
-    strict=False,
-    raises=(ImportError, AssertionError, ModuleNotFoundError),
-)
 def test_migrate_already_v2_is_noop(
     tmp_state_dir: Path,
     fake_home: Path,

@@ -1,4 +1,4 @@
-"""Wave 0 xfail stubs for migration write paths (MIG-01, MIG-03).
+"""Migration write-path tests (MIG-01, MIG-03).
 
 `test_migrate_writes_loadable_config` exercises the round-trip property:
 migration-written TOML must be `Config.load`-able and preserve the
@@ -12,14 +12,9 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-import pytest
+import platformdirs
 
 
-@pytest.mark.xfail(
-    reason="Wave 0 stub — implemented in Plan 03 (emit)",
-    strict=False,
-    raises=(ImportError, AssertionError, ModuleNotFoundError),
-)
 def test_migrate_writes_loadable_config(
     tmp_state_dir: Path,
     fake_v1_state_json: Path,
@@ -34,7 +29,10 @@ def test_migrate_writes_loadable_config(
     from work_journal.config import Config, default_config_path
     from work_journal.migrate import migrate_v1_if_needed
 
-    (fake_home / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
+    # `.env` lives where `_probe_dotenv` searches — LOCALAPPDATA path.
+    env_dir = Path(platformdirs.user_data_dir("work-journal", appauthor=False))
+    env_dir.mkdir(parents=True, exist_ok=True)
+    (env_dir / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
 
     target = default_config_path()
     migrate_v1_if_needed(target)
@@ -49,11 +47,6 @@ def test_migrate_writes_loadable_config(
     assert cfg is not None
 
 
-@pytest.mark.xfail(
-    reason="Wave 0 stub — implemented in Plan 02/03 (detect + emit)",
-    strict=False,
-    raises=(ImportError, AssertionError, ModuleNotFoundError),
-)
 def test_migrate_does_not_touch_state_json(
     tmp_state_dir: Path,
     fake_v1_state_json: Path,
@@ -71,7 +64,9 @@ def test_migrate_does_not_touch_state_json(
     before_bytes = fake_v1_state_json.read_bytes()
     before_mtime_ns = fake_v1_state_json.stat().st_mtime_ns
 
-    (fake_home / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
+    env_dir = Path(platformdirs.user_data_dir("work-journal", appauthor=False))
+    env_dir.mkdir(parents=True, exist_ok=True)
+    (env_dir / ".env").write_text("WORK_JOURNAL_ADO_PROJECT=OS\n", encoding="utf-8")
 
     from work_journal.config import default_config_path
     from work_journal.migrate import migrate_v1_if_needed
