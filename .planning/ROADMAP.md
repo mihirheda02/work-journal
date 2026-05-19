@@ -149,7 +149,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
   4. Re-running `work-journal init` with an existing config is a non-destructive no-op that prints "config exists, use `init --reconfigure` to overwrite"; `init --reconfigure` walks the same wizard with the existing values pre-filled as defaults
   5. `work-journal init --write-default` writes a commented template `config.toml` for users who'd rather edit by hand, and `work-journal doctor` then validates and surfaces any errors with field paths
 **Plans**: 3 plans
-- [ ] 07-01-foundation-PLAN.md — questionary dep + resources/config/ template + cli/__init__.py dispatch + D-13 schema-template drift gate (INIT-05)
+- [x] 07-01-foundation-PLAN.md — questionary dep + resources/config/ template + cli/__init__.py dispatch + D-13 schema-template drift gate (INIT-05)
 - [ ] 07-02-wizard-core-PLAN.md — cli/init.py implementation: prompts, render, atomic write, ADO probe retry, --write-default emission, Ctrl-C abort (INIT-01..05 + D-15)
 - [ ] 07-03-reconfigure-and-e2e-PLAN.md — --reconfigure pre-fill + D-10 inert-path preservation + D-11 always-validate + init→doctor green E2E (INIT-06)
 **UI hint**: no
