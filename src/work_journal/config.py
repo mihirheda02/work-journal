@@ -181,8 +181,16 @@ def load(path: Path | None = None) -> Config:
     # import below). Module-level _MIGRATION_ATTEMPTED flag in
     # `work_journal.migrate.detect` guarantees exactly one log line per
     # CLI process even if Config.load() is called repeatedly.
-    from work_journal.migrate import migrate_v1_if_needed
-    migrate_v1_if_needed(target)
+    #
+    # WR-01: Only run the v1->v2 splice when called against the canonical
+    # config path (path is None / explicit default). Explicit non-default
+    # paths come from `_write_config_atomic`'s `Config.load(path=tmp)`
+    # validation gate and from unit tests — both must not consume the
+    # per-process MIG-05 event slot by emitting `migrate.already_v2`
+    # against a `.tmp.<pid>` path.
+    if path is None:
+        from work_journal.migrate import migrate_v1_if_needed
+        migrate_v1_if_needed(target)
     if not target.exists():
         raise ConfigMissing(
             f"config.toml not found at {target}. "

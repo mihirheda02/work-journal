@@ -286,7 +286,12 @@ def test_load_invokes_migration_before_missing_raise(
     tmp_state_dir: Path, monkeypatch
 ):
     """MIG-02: Config.load() calls migrate_v1_if_needed(target) BEFORE the
-    ConfigMissing raise so a teammate with v1 signals gets implicit migration."""
+    ConfigMissing raise so a teammate with v1 signals gets implicit migration.
+
+    WR-01: the splice only fires on the canonical default path (path=None),
+    so this test calls `load()` with no argument and relies on
+    `tmp_state_dir`'s monkeypatch of `platformdirs.user_config_dir`.
+    """
     # Reset the in-process idempotency flag so a prior test cannot mask this one.
     monkeypatch.setattr(
         "work_journal.migrate.detect._MIGRATION_ATTEMPTED", False, raising=False
@@ -306,7 +311,7 @@ def test_load_invokes_migration_before_missing_raise(
     path = default_config_path()
     assert not path.exists()
     with pytest.raises(ConfigMissing):
-        load(path=path)
+        load()  # WR-01: no explicit path -> splice runs against default_config_path()
     assert calls == [path], (
         f"migrate_v1_if_needed must be called exactly once with the target path; got {calls}"
     )
@@ -316,7 +321,11 @@ def test_load_skips_real_migration_when_config_exists(tmp_state_dir: Path, monke
     """MIG-02: with a valid v2 config.toml on disk, the real
     migrate_v1_if_needed short-circuits via the target.exists() gate and emits
     exactly one `migrate.already_v2` log record — proving the splice ran the
-    real function (not just the in-process flag short-circuit)."""
+    real function (not just the in-process flag short-circuit).
+
+    WR-01: the splice only fires on the canonical default path (path=None),
+    so this test calls `load()` with no argument.
+    """
     import structlog.testing
 
     # Reset the flag so the orchestrator actually executes its body.
@@ -329,7 +338,7 @@ def test_load_skips_real_migration_when_config_exists(tmp_state_dir: Path, monke
     _write_config(path, _VALID_TOML_TEMPLATE)
 
     with structlog.testing.capture_logs() as logs:
-        cfg = load(path=path)
+        cfg = load()  # WR-01: no explicit path -> splice runs against default_config_path()
 
     assert cfg.schema_version == SCHEMA_VERSION
     already = [r for r in logs if r.get("event") == "migrate.already_v2"]
@@ -337,3 +346,47 @@ def test_load_skips_real_migration_when_config_exists(tmp_state_dir: Path, monke
         f"Expected exactly one migrate.already_v2 log record; got {logs}"
     )
     assert already[0].get("config_path") == str(path)
+
+
+def test_load_with_explicit_path_skips_migration_splice(tmp_state_dir: Path, monkeypatch):
+    """WR-01: explicit `path` argument (e.g. _write_config_atomic's
+    Config.load(path=tmp) validation gate) MUST NOT trigger the v1->v2
+    migration splice — otherwise the wizard's .tmp.<pid> file would
+    consume the per-process MIG-05 event slot with a misleading
+    `migrate.already_v2` against a path that is not the canonical config.
+    """
+    import structlog.testing
+
+    # Reset the flag so any prior test cannot mask migration activity.
+    monkeypatch.setattr(
+        "work_journal.migrate.detect._MIGRATION_ATTEMPTED", False, raising=False
+    )
+    monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("UTC"))
+
+    # Patch the splice symbol — if explicit path bypasses it, this fake
+    # must not be called.
+    calls: list[Path] = []
+
+    def fake_migrate(p: Path) -> None:
+        calls.append(p)
+
+    monkeypatch.setattr(
+        "work_journal.migrate.migrate_v1_if_needed", fake_migrate, raising=True
+    )
+
+    path = default_config_path()
+    _write_config(path, _VALID_TOML_TEMPLATE)
+
+    with structlog.testing.capture_logs() as logs:
+        cfg = load(path=path)
+
+    assert cfg.schema_version == SCHEMA_VERSION
+    assert calls == [], (
+        f"migrate_v1_if_needed must NOT be called when load() receives an "
+        f"explicit path argument; got {calls}"
+    )
+    # And no migrate.* log records should fire from the splice path.
+    migrate_logs = [r for r in logs if str(r.get("event", "")).startswith("migrate.")]
+    assert migrate_logs == [], (
+        f"No migrate.* log records expected when load(path=...) is called; got {migrate_logs}"
+    )
