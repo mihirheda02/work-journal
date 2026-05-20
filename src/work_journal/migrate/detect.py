@@ -219,16 +219,31 @@ def _parse_env_file(path: Path) -> dict[str, str]:
 def _probe_dotenv() -> dict[str, str]:
     """RESEARCH probe #3: walk candidate `.env` paths; first hit wins.
 
-    Order:
-      1. `<cwd>/.env`                              -- Mihir's dev-install case
-      2. `<LOCALAPPDATA>/work-journal/.env`        -- formal v1 install
-      3. `<cwd>/../.env`                           -- when cwd is `src/`
+    Default order (WR-03 — secure-by-default):
+      1. `<LOCALAPPDATA>/work-journal/.env`        -- formal v1 install
+
+    Opt-in cwd-walk (gated by env var ``WORK_JOURNAL_MIGRATE_DOTENV_FROM_CWD=1``)
+    prepends the dev-install candidates so Mihir's one-shot cutover from his
+    repo still works:
+      0. `<cwd>/.env`            -- dev-install case
+      0b. `<cwd>/../.env`        -- when cwd is `src/`
+
+    WR-03 rationale: the allow-listed keys (ado.org, ado.project,
+    ado.user_email) are exactly the values that steer where the tool sends
+    queries. A teammate running migration from a directory with an
+    unrelated project `.env` could be silently steered at an
+    attacker-controlled ADO org. Teammates installing fresh do not need
+    cwd-walk; Mihir's dev-install case is gated behind the env-var opt-in.
     """
-    candidates = [
-        Path.cwd() / ".env",
-        Path(platformdirs.user_data_dir("work-journal", appauthor=False)) / ".env",
-        Path.cwd().parent / ".env",
-    ]
+    candidates: list[Path] = []
+    if os.environ.get("WORK_JOURNAL_MIGRATE_DOTENV_FROM_CWD") == "1":
+        # Dev-install opt-in (Mihir's one-shot cutover from his repo root).
+        candidates.append(Path.cwd() / ".env")
+    candidates.append(
+        Path(platformdirs.user_data_dir("work-journal", appauthor=False)) / ".env"
+    )
+    if os.environ.get("WORK_JOURNAL_MIGRATE_DOTENV_FROM_CWD") == "1":
+        candidates.append(Path.cwd().parent / ".env")
     for candidate in candidates:
         if candidate.is_file():
             return _parse_env_file(candidate)
