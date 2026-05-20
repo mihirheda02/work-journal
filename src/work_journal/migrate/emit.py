@@ -155,15 +155,17 @@ def required_fields_satisfied(missing: list[str]) -> bool:
     return not (_REQUIRED_FIELD_PATHS & set(missing))
 
 
-def write_migrated_config(answers: dict[str, Any], target: Path) -> Path:
-    """Atomically render ``answers`` to TOML and write to ``target``.
+def write_migrated_config(answers: dict[str, Any]) -> Path:
+    """Atomically render ``answers`` to TOML and write to ``default_config_path()``.
 
     Delegates entirely to ``cli.init`` helpers — see module docstring on
     the D-05 / T-09-10 pattern lock and why the imports are deferred to
     function scope. ``_write_config_atomic`` resolves its destination via
-    ``default_config_path()`` internally; ``target`` here is a sanity-check
-    parameter that MUST match — both resolve through ``default_config_path``
-    and a mismatch indicates a test setup error or unexpected env drift.
+    ``default_config_path()`` internally; this function is intentionally
+    target-less (WR-05) because the underlying ``_write_config_atomic``
+    hardcodes its destination there — a previous ``target`` parameter was
+    only an after-the-fact sanity check and made the function unusable
+    with non-default destinations.
 
     On any failure inside ``_write_config_atomic`` (``ConfigInvalid`` from
     the final-gate ``Config.load(tmp)`` validation per T-09-07, ``OSError``
@@ -187,12 +189,6 @@ def write_migrated_config(answers: dict[str, Any], target: Path) -> Path:
 
     rendered = _render_toml(answers)
     path = _write_config_atomic(rendered, validate=True)
-    if path != target:
-        raise RuntimeError(
-            f"emit.write_migrated_config: _write_config_atomic wrote {path!r} "
-            f"but caller expected {target!r}; both should resolve via "
-            f"default_config_path() — check for env drift."
-        )
     log.info(
         "migrate.config_written",
         path=str(path),

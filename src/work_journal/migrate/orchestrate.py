@@ -98,8 +98,12 @@ def migrate_v1_if_needed(target: Path) -> None:
         return
 
     # ---- Atomic write --------------------------------------------------------
+    # WR-05: write_migrated_config is target-less by contract -- it always
+    # writes to default_config_path() via _write_config_atomic. The
+    # `target` parameter here is only used for the gate-2 existence check
+    # above and as the `config_path` field in log lines.
     try:
-        write_migrated_config(answers, target)
+        write_migrated_config(answers)
     except Exception as e:  # noqa: BLE001 — log + re-raise; cli notify ladder owns it
         log.warning("migrate.write_failed", error=str(e))
         raise
