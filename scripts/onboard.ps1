@@ -45,6 +45,22 @@ try {
     }
     & pipx install --force $wheels[0].FullName
     if ($LASTEXITCODE -ne 0) { Write-StepFail 1 "pipx install exited $LASTEXITCODE" }
+
+    # pipx writes shims into a per-user dir that may not be on the parent
+    # shell's PATH yet. Run ensurepath (persists for future shells) AND
+    # prepend the bin dir to the current session so subsequent steps can
+    # resolve `work-journal`. Without this, fresh-machine teammates hit
+    # CommandNotFoundException at step 4 (work-journal init). (CR-01)
+    & pipx ensurepath 2>$null
+    $pipxBin = (& pipx environment --value PIPX_BIN_DIR 2>$null)
+    if ($pipxBin -and (Test-Path $pipxBin)) {
+        if (-not ($env:Path -split ';' | Where-Object { $_ -eq $pipxBin })) {
+            $env:Path = "$pipxBin;$env:Path"
+        }
+    }
+    if (-not (Get-Command work-journal -ErrorAction SilentlyContinue)) {
+        Write-StepFail 1 "work-journal shim not found after pipx install. Open a new PowerShell and re-run .\onboard.ps1, or run: pipx ensurepath; then restart PowerShell."
+    }
 } catch { Write-StepFail 1 $_.Exception.Message }
 Write-StepOk 1
 
