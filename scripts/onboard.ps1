@@ -80,12 +80,15 @@ try {
 Write-StepOk 2
 
 # Step 3: GitHub Copilot CLI presence
+# WR-02: presence check lives OUTSIDE try/catch -- Get-Command with
+# -ErrorAction SilentlyContinue returns $null (does NOT throw), so the
+# only way the catch arm fires is on an unrelated exception (e.g.,
+# PipelineStopped), which would overwrite the named "winget install
+# GitHub.cli" remediation with a generic message. Match step 1's pattern.
 Write-Step 3 'GitHub Copilot CLI presence check'
-try {
-    if (-not (Get-Command copilot -ErrorAction SilentlyContinue)) {
-        Write-StepFail 3 'copilot.exe not on PATH. Install: winget install GitHub.cli; then gh extension install github/gh-copilot'
-    }
-} catch { Write-StepFail 3 $_.Exception.Message }
+if (-not (Get-Command copilot -ErrorAction SilentlyContinue)) {
+    Write-StepFail 3 'copilot.exe not on PATH. Install: winget install GitHub.cli; then gh extension install github/gh-copilot'
+}
 Write-StepOk 3
 
 # Step 4: work-journal init (interactive wizard)
