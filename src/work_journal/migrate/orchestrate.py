@@ -105,9 +105,15 @@ def migrate_v1_if_needed(target: Path) -> None:
         raise
 
     # ---- Summary log line (MIG-05) -------------------------------------------
-    # If `missing` is non-empty (but `required_fields_satisfied` returned True
-    # — i.e., only OPTIONAL fields are missing), still flag it as `partial` so
-    # the user knows to reconfigure. Otherwise this is a clean `completed`.
+    # WR-04: previously this site had a `if missing: migrate.partial else:
+    # migrate.completed` split intended to flag the "only OPTIONAL fields
+    # missing" case. That branch was dead code because `infer_fields` only
+    # ever appends required-field strings to `missing`, and the
+    # `required_fields_satisfied(missing)` gate above already short-circuits
+    # the partial-required path. Until `infer_fields` is taught to surface
+    # genuinely-optional missing fields, this site is unambiguously
+    # `migrate.completed`. Delete the dead branch to remove accidental
+    # complexity and match the actual event taxonomy.
     common_fields: dict[str, object] = {
         "config_path": str(target),
         "inferred_from": sorted(sources.sources),
@@ -121,12 +127,4 @@ def migrate_v1_if_needed(target: Path) -> None:
         # `schedule_daily_time`. Map from the answers dict key explicitly.
         "schedule_time": answers.get("schedule_daily_time"),
     }
-    if missing:
-        log.info(
-            "migrate.partial",
-            missing_fields=missing,
-            remediation="work-journal init --reconfigure",
-            **common_fields,
-        )
-    else:
-        log.info("migrate.completed", **common_fields)
+    log.info("migrate.completed", **common_fields)
