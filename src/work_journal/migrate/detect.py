@@ -192,11 +192,23 @@ def _parse_env_file(path: Path) -> dict[str, str]:
 
     Returns `{}` on any `OSError` (file unreadable, permission denied, etc.) --
     migration is best-effort and never blocks on a hostile/missing file.
+
+    WR-06: emits ``migrate.probe.dotenv`` at debug level on every call so
+    teammates (and Mihir) puzzling over "why didn't migration pick up my
+    WORK_JOURNAL_ADO_PROJECT?" get a verifiable signal. Default INFO-level
+    production logs see nothing extra; verbose debugging surfaces the
+    answer (file unreadable, key not in allow-list, key shape rejected).
     """
     result: dict[str, str] = {}
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    except OSError as e:
+        # WR-06: surface the failure mode rather than silently returning {}.
+        log.debug(
+            "migrate.probe.dotenv.unreadable",
+            path=str(path),
+            error=str(e),
+        )
         return result
     for raw_line in text.splitlines():
         line = raw_line.strip()
@@ -213,6 +225,13 @@ def _parse_env_file(path: Path) -> dict[str, str]:
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
             value = value[1:-1]
         result[key] = value
+    # WR-06: emit the parsed-keys summary so debug logs let a forensic read
+    # confirm exactly what the probe extracted from this file (success or empty).
+    log.debug(
+        "migrate.probe.dotenv",
+        path=str(path),
+        keys_found=sorted(result.keys()),
+    )
     return result
 
 
