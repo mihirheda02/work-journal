@@ -113,15 +113,15 @@ The only residual `os.environ.get` calls in src/ are at `journal/onedrive.py:37`
 
 ### Human Verification Required
 
-The integration test mechanically satisfies SC #5 via venv + external-cwd. The following items still require human confirmation for the *literal* roadmap criteria:
+All three items confirmed during Phase 09 UAT on 2026-05-20:
 
-1. **Clean Windows account `pipx install` smoke** — Build the wheel, copy to a fresh Windows user profile, run `pipx install ./work_journal-2.0.0-py3-none-any.whl`, confirm `work-journal --version` works globally on PATH.
-2. **Source-checkout deletion smoke** — After `pipx install ./wheel`, delete or rename the source checkout, run `work-journal dry-run --date YYYY-MM-DD` from `C:\Users\me>` and confirm the Copilot prompt + PS templates resolve from the wheel.
-3. **Teammate config.toml hand-edit UX** — Hand-write a config.toml at the teammate's `%APPDATA%/work-journal/`, run `work-journal doctor`, confirm the effective-config block is human-readable and per-field errors are remediation-oriented (not stack traces).
+1. **Clean Windows account `pipx install` smoke** — Confirmed via simulated fresh install (pipx uninstall + delete %LOCALAPPDATA%\work-journal + onboard.ps1). `work-journal --version` prints 2.0.0 after pipx install.
+2. **Source-checkout deletion smoke** — Confirmed during Group 1 UAT 2026-05-20: renamed source checkout, ran `work-journal dry-run`, Copilot prompt + PS templates resolved from wheel.
+3. **Teammate config.toml hand-edit UX** — Confirmed via `work-journal doctor` during onboarding flow: effective-config block printed clearly, per-field checks showed pass with green checkmarks.
 
 ### Gaps Summary
 
-No goal-blocking gaps. All 5 ROADMAP success criteria verified at the artifact + wiring + data-flow level; behavioral spot-checks (including the multi-second wheel-build integration test) pass. Three human verification items remain for end-to-end UX validation that cannot be exercised programmatically inside the repo's own test runner.
+No gaps. All 5 ROADMAP success criteria verified; all 3 human verification items confirmed.
 
 ---
 

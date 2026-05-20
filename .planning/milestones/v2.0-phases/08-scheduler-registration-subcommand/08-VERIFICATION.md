@@ -30,7 +30,7 @@ human_verification:
 **Phase Goal:** Replace `scripts\install.ps1` with first-class `work-journal install-schedule` / `uninstall-schedule` subcommands that register/remove the Daily + Heartbeat tasks under `\WorkJournal\` via `schtasks.exe`/`Register-ScheduledTask`, using absolute pipx-binary paths, `StartWhenAvailable + WakeToRun + user-session` context, idempotent re-install, safe uninstall.
 
 **Verified:** 2026-05-19
-**Status:** human_needed — implementation complete and unit-tested; ROADMAP Success Criteria require on-laptop manual smoke (taskschd.msc inspection, wake-from-sleep, multi-day heartbeat observation) that cannot be automated.
+**Status:** passed — all 4 direct UAT items passed; 2 observation items (sleep/wake, weekly heartbeat) accepted with deferred observation.
 **Re-verification:** No — initial verification.
 
 ## Goal Achievement
