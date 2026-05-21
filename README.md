@@ -1,6 +1,6 @@
 # Work Journal
 
-An automated daily workflow that runs on a Windows laptop at ~5:30pm, gathers everything you produced or contributed to that day across Azure DevOps and local AI coding sessions (Claude Code, Copilot CLI), and appends a concise entry to a markdown file in OneDrive for Business. The journal accumulates month over month as a real, low-fluff record of "what did I actually do" that survives memory loss.
+An automated daily workflow that runs on a Windows laptop at ~5:30pm, gathers everything you produced or contributed to that day across Azure DevOps and local AI coding sessions (Claude Code, Copilot CLI), and appends a concise entry to a markdown file. The journal accumulates month over month as a real, low-fluff record of "what did I actually do" that survives memory loss.
 
 Each daily entry must reflect real outcomes and substantive contributions — never activity-as-output theater. If a day was light, the entry is light (or empty); the journal's credibility depends on never inflating.
 
@@ -9,7 +9,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - **Python 3.12+** on PATH (`python --version`).
 - **Azure CLI** installed. The onboarding script will prompt you to `az login` if you are not already signed in. Auth (Graph identity calls + ADO) borrows tokens from `az` at runtime.
 - **GitHub Copilot CLI** installed and on PATH. `Get-Command copilot` must succeed before onboarding finishes — the path is baked into the freshly registered scheduled-task wrappers.
-- **OneDrive for Business** signed in with initial sync complete (optional — the default journal location is `~/work-journal`, but you can point it at your OneDrive folder during onboarding).
+- **OneDrive for Business** signed in with initial sync complete (optional — the default journal location is `~/work-journal`).
 - **PowerShell 5.1+** (built-in on Windows 10/11). The scheduled tasks invoke `powershell.exe`, not `pwsh.exe`.
 - **pipx** (optional but recommended). If missing, the onboarding script prints a one-line remediation: `python -m pip install --user pipx`.
 - **`gh` CLI** (optional). Path A onboarding uses `gh` to download release assets; Path B (browser download) works without `gh`.
