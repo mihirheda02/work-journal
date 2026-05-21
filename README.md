@@ -9,7 +9,7 @@ Each daily entry must reflect real outcomes and substantive contributions — ne
 - **Python 3.12+** on PATH (`python --version`).
 - **Azure CLI** installed. The onboarding script will prompt you to `az login` if you are not already signed in. Auth (Graph identity calls + ADO) borrows tokens from `az` at runtime.
 - **GitHub Copilot CLI** installed and on PATH. `Get-Command copilot` must succeed before onboarding finishes — the path is baked into the freshly registered scheduled-task wrappers.
-- **OneDrive for Business** signed in with initial sync complete. `$env:OneDriveCommercial` must be populated. The journal lives at `<OneDrive>\work-journal\YYYY\MM.md`.
+- **OneDrive for Business** signed in with initial sync complete (optional — the default journal location is `~/work-journal`, but you can point it at your OneDrive folder during onboarding).
 - **PowerShell 5.1+** (built-in on Windows 10/11). The scheduled tasks invoke `powershell.exe`, not `pwsh.exe`.
 - **pipx** (optional but recommended). If missing, the onboarding script prints a one-line remediation: `python -m pip install --user pipx`.
 - **`gh` CLI** (optional). Path A onboarding uses `gh` to download release assets; Path B (browser download) works without `gh`.
@@ -41,7 +41,7 @@ If the script is blocked by Windows execution policy, run `Unblock-File .\onboar
 ## Daily use
 
 - The daily task fires automatically at the configured time (default 17:30 local).
-- Entries land in `<OneDrive>\work-journal\YYYY\MM.md` (one file per month, append-only).
+- Entries land in the configured output directory (default `~/work-journal/YYYY/MM.md`, one file per month, append-only).
 - Catch-up logic backfills missed days up to a 7-day cap.
 - A brief PowerShell window flash on schedule is by-design — the task uses `LogonType=Interactive` so no password is stored anywhere.
 - The task does not fire while you are signed out. `StartWhenAvailable=true` + `WakeToRun=true` catch missed triggers on next sign-in or wake.
@@ -52,9 +52,9 @@ If the script is blocked by Windows execution policy, run `Unblock-File .\onboar
 
 Symptoms: `AADSTS...` errors, or the CLI prints "az login required". Run `az login`. The work-journal token borrow picks up the refreshed `az` cache on the next call.
 
-### OneDrive not signed in (`$env:OneDriveCommercial` empty)
+### OneDrive not signed in
 
-Ensure OneDrive for Business is signed in and the initial sync has completed. Verify `$env:OneDriveCommercial` is populated in PowerShell. If it is empty despite the OneDrive client running, sign out and sign back in.
+If you configured the journal to write to an OneDrive-synced folder, ensure OneDrive for Business is signed in and the initial sync has completed. If the path in `config.toml` uses `${OneDriveCommercial}`, consider replacing it with an absolute path — the env var is volatile and may not be set in Task Scheduler sessions.
 
 ### Copilot CLI not on PATH
 
@@ -62,7 +62,7 @@ Install per the GitHub Copilot CLI docs, then confirm `copilot.exe` is on PATH v
 
 ### Config validation failures (`ConfigInvalid` / `ConfigMissing` / `MissingEnvVar`)
 
-Run `work-journal doctor` for per-field validation. If the error is `ConfigMissing`, run `work-journal init` to walk the wizard. If the error is `MissingEnvVar`, the message names which environment variable is missing — set it (typically `OneDriveCommercial`) and re-run.
+Run `work-journal doctor` for per-field validation. If the error is `ConfigMissing`, run `work-journal init` to walk the wizard. If the error is `MissingEnvVar`, the message names which environment variable is missing — either set it or replace the `${VAR}` reference in `config.toml` with an absolute path.
 
 ## Uninstall
 
