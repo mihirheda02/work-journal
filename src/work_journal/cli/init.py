@@ -429,7 +429,7 @@ def _prompt_journal_output_dir(current: str | None = None) -> str:
     never the env-resolved absolute path (Pitfall 4). On a path that does not
     exist, offers to create it (D-06); on No, re-prompts for an alternative.
     """
-    default = current or "${OneDriveCommercial}/work-journal"
+    default = current or "~/work-journal"
     # Quick-task 260519-g8e item 2: surface what `${VAR}` resolves to on this
     # machine so the user sees the absolute path before hitting Enter.
     # Only triggers when the default carries a literal `${...}` reference;
@@ -477,8 +477,7 @@ def _prompt_journal_output_dir(current: str | None = None) -> str:
         if not resolved.is_absolute():
             print(
                 f"Path must be absolute (got '{raw}'). Use an absolute path "
-                f"like C:\\Users\\<you>\\work-journal or "
-                f"${{OneDriveCommercial}}\\work-journal.",
+                f"like C:\\Users\\<you>\\work-journal or ~/work-journal.",
                 file=sys.stderr,
             )
             continue

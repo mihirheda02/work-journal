@@ -1041,10 +1041,13 @@ def test_journal_dir_label_shows_resolved_path_when_var_set(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Item 2a: when ${OneDriveCommercial} resolves, the prompt label includes
-    `[resolves to: <absolute path>]`. The RETURN value is still the literal
-    template string (Pitfall 4 — never the resolved form)."""
-    monkeypatch.setenv("OneDriveCommercial", "C:/Users/test/OneDrive - Acme")
+    """Item 2a: when a ${VAR} template is passed as `current`, the prompt label
+    includes `[resolves to: <absolute path>]` and the return value is the
+    literal template string."""
+    onedrive = tmp_path / "OneDrive - Acme"
+    onedrive.mkdir(parents=True, exist_ok=True)
+    (onedrive / "work-journal").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("OneDriveCommercial", str(onedrive).replace("\\", "/"))
 
     captured: dict[str, Any] = {}
 
@@ -1052,34 +1055,23 @@ def test_journal_dir_label_shows_resolved_path_when_var_set(
         def text(self, label: str = "", default: str = "", validate: Any = None) -> Any:
             captured.setdefault("label", label)
             captured.setdefault("default", default)
-            # Return the default verbatim (simulates hit-Enter).
             return _ScriptedPrompt(default)
 
         def select(self, *a: Any, **kw: Any) -> Any:
             raise AssertionError("not used")
 
         def confirm(self, *a: Any, **kw: Any) -> Any:
-            # Should not be needed: resolved path exists in tmp_path setup below.
             return _ScriptedPrompt(True)
 
-    # Pre-create the resolved dir so the existence check passes without confirm.
-    resolved_dir = Path("C:/Users/test/OneDrive - Acme/work-journal")
-    # We can't create C:/Users/test on this machine generally; instead point env
-    # at a writable tmp_path subtree.
-    onedrive = tmp_path / "OneDrive - Acme"
-    onedrive.mkdir(parents=True, exist_ok=True)
-    (onedrive / "work-journal").mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("OneDriveCommercial", str(onedrive).replace("\\", "/"))
-
     monkeypatch.setattr(init_mod, "questionary", _CaptureFake())
-    result = init_mod._prompt_journal_output_dir(current=None)
+    result = init_mod._prompt_journal_output_dir(
+        current="${OneDriveCommercial}/work-journal",
+    )
 
-    # Return value is the LITERAL template — Pitfall 4 unchanged.
     assert result == "${OneDriveCommercial}/work-journal", (
         f"expected literal template returned, got {result!r}"
     )
 
-    # Label contains the resolved-path hint.
     label = captured["label"]
     expected_hint = f"[resolves to: {str(onedrive).replace(chr(92), '/')}/work-journal]"
     assert expected_hint in label, (
@@ -1109,8 +1101,7 @@ def test_journal_dir_label_shows_unset_marker_when_var_unset(
             captured_defaults.append(default)
             call_count["n"] += 1
             if call_count["n"] == 1:
-                # First call: the helper offers the literal template default;
-                # we return it as-is to trigger the unset-var re-prompt path.
+                # First call: user enters a ${VAR} template that won't resolve.
                 return _ScriptedPrompt("${OneDriveCommercial}/work-journal")
             # Second call: existing absolute path.
             return _ScriptedPrompt(str(existing))
@@ -1122,7 +1113,9 @@ def test_journal_dir_label_shows_unset_marker_when_var_unset(
             raise AssertionError("not used")
 
     monkeypatch.setattr(init_mod, "questionary", _CaptureFake())
-    result = init_mod._prompt_journal_output_dir(current=None)
+    result = init_mod._prompt_journal_output_dir(
+        current="${OneDriveCommercial}/work-journal",
+    )
 
     assert result == str(existing), (
         f"expected literal absolute path returned, got {result!r}"

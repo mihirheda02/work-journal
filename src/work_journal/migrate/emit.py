@@ -114,13 +114,12 @@ def infer_fields(sources: MigrationSources) -> tuple[dict[str, Any], list[str]]:
     if sources.copilot_sessions_path:
         answers["copilot_sessions_path"] = str(sources.copilot_sessions_path)
 
-    # journal.output_dir — Pitfall 4: ALWAYS write the LITERAL template, not
-    # the resolved path. Only the presence of `OneDriveCommercial` gates
-    # whether we infer the field at all.
+    # journal.output_dir — use OneDrive path if detected, otherwise ~/work-journal.
     if sources.onedrive_root:
-        answers["journal_output_dir"] = "${OneDriveCommercial}/work-journal"
+        od = Path(sources.onedrive_root) / "work-journal"
+        answers["journal_output_dir"] = str(od).replace("\\", "/")
     else:
-        missing.append("journal.output_dir")
+        answers["journal_output_dir"] = "~/work-journal"
 
     # journal.timezone — lazy tzlocal mirrors init.py:_prompt_timezone (lines
     # 510-517). Pydantic permits omission, but `_render_toml` writes the

@@ -1,8 +1,8 @@
 """Migration write-path tests (MIG-01, MIG-03).
 
 `test_migrate_writes_loadable_config` exercises the round-trip property:
-migration-written TOML must be `Config.load`-able and preserve the
-literal `${OneDriveCommercial}` template (RESEARCH Pitfall 4).
+migration-written TOML must be `Config.load`-able. When OneDrive is detected,
+journal.output_dir is the resolved absolute path (no volatile env-var template).
 
 `test_migrate_does_not_touch_state_json` enforces MIG-03: state.json
 bytes + mtime_ns are bit-identical pre/post migration.
@@ -23,9 +23,9 @@ def test_migrate_writes_loadable_config(
     fake_v1_env_ado_org: str,
     fake_onedrive: Path,
 ) -> None:
-    """MIG-01 + MIG-02: written `config.toml` parses, satisfies the pydantic
-    schema, and preserves the literal `${OneDriveCommercial}` template per
-    RESEARCH Pitfall 4 (NOT the env-resolved path)."""
+    """MIG-01 + MIG-02: written `config.toml` parses and satisfies the pydantic
+    schema. When OneDrive is detected, journal.output_dir is the resolved
+    absolute path (not a volatile env-var template)."""
     from work_journal.config import Config, default_config_path
     from work_journal.migrate import migrate_v1_if_needed
 
@@ -40,9 +40,10 @@ def test_migrate_writes_loadable_config(
     raw = tomllib.loads(target.read_text(encoding="utf-8"))
     assert raw["schema_version"] == 1
     assert raw["ado"]["org"] == "msazure"
+    expected_output_dir = str(fake_onedrive / "work-journal").replace("\\", "/")
     assert (
-        raw["journal"]["output_dir"] == "${OneDriveCommercial}/work-journal"
-    ), "MIG: journal.output_dir must be the LITERAL template, not the resolved path"
+        raw["journal"]["output_dir"] == expected_output_dir
+    ), "MIG: journal.output_dir must be the resolved OneDrive path when detected"
     cfg = Config.load(path=target)
     assert cfg is not None
 

@@ -28,10 +28,9 @@ enabled = true
 sessions_path = "~/.copilot/session-state"
 
 [journal]
-# OneDrive (or other) folder where monthly markdown journal files are written.
-# ${VAR} env-var expansion happens at load time — keep ${OneDriveCommercial} literal here
-# so the loader can resolve it per Windows session (D-04 / D-05 / Pitfall 4).
-output_dir = "${OneDriveCommercial}/work-journal"
+# Folder where monthly markdown journal files are written.
+# ~ expands to your home directory at load time.
+output_dir = "~/work-journal"
 # Optional IANA timezone for "today" calculations; loader falls back to tzlocal if omitted.
 timezone = "America/Los_Angeles"
 

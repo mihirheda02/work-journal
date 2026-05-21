@@ -219,6 +219,10 @@ def load(path: Path | None = None) -> Config:
     else:
         output_dir_resolved = output_dir_raw
 
+    # Expand ~ to user home directory (supports ~/work-journal default).
+    if isinstance(output_dir_resolved, str):
+        output_dir_resolved = str(Path(output_dir_resolved).expanduser())
+
     # Resolve timezone (lazy `import tzlocal` per D-12 / CONTEXT §code_context
     # "Lazy imports for monkeypatchability" — tests monkeypatch
     # tzlocal.get_localzone, which only works if the import happens at call time).
