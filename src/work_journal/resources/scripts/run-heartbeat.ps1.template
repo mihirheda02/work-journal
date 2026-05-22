@@ -7,7 +7,7 @@
 # D-03 (v1 carry-forward): Task Scheduler ships a stripped PATH; prepend the
 # Copilot CLI directory so `work-journal heartbeat` can find `copilot.exe`.
 # D-08 (v1 carry-forward): on EXIT_HEARTBEAT_STALE (rc==3), surface a
-# BurntToast so Mihir notices the journal is stale even when Teams DM /
+# BurntToast so the user notices the journal is stale even when Teams DM /
 # Event Log are easy to miss. BurntToast missing is non-fatal.
 #
 # Invocation contract:

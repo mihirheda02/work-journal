@@ -67,8 +67,8 @@ def test_wheel_builds_installs_and_runs_from_external_cwd(tmp_path: Path) -> Non
     wheels = sorted(glob.glob(str(dist / "work_journal-*-py3-none-any.whl")))
     assert len(wheels) == 1, f"expected exactly one built wheel, found: {wheels}"
     wheel_path = Path(wheels[0])
-    assert "work_journal-2.0.0-py3-none-any.whl" in wheel_path.name, (
-        f"expected wheel name to contain version 2.0.0, got {wheel_path.name}"
+    assert "work_journal-2.1.0-py3-none-any.whl" in wheel_path.name, (
+        f"expected wheel name to contain version 2.1.0, got {wheel_path.name}"
     )
 
     # 3. Built wheel must contain runtime templates + prompt.
@@ -95,7 +95,7 @@ def test_wheel_builds_installs_and_runs_from_external_cwd(tmp_path: Path) -> Non
     console_script = _venv_console_script(venv_dir, "work-journal")
     assert console_script.exists(), f"console script not installed at {console_script}"
 
-    # 6. importlib.metadata inside the venv must report version 2.0.0.
+    # 6. importlib.metadata inside the venv must report version 2.1.0.
     r = subprocess.run(
         [
             str(venv_python),
@@ -106,9 +106,9 @@ def test_wheel_builds_installs_and_runs_from_external_cwd(tmp_path: Path) -> Non
         text=True,
         check=True,
     )
-    assert "2.0.0" in r.stdout, f"unexpected metadata version output: {r.stdout!r}"
+    assert "2.1.0" in r.stdout, f"unexpected metadata version output: {r.stdout!r}"
 
-    # 7. work-journal --version (run from a cwd OUTSIDE the repo) must print 2.0.0.
+    # 7. work-journal --version (run from a cwd OUTSIDE the repo) must print 2.1.0.
     external_cwd = tmp_path  # tmp_path is never inside REPO_ROOT
     r = subprocess.run(
         [str(console_script), "--version"],
@@ -120,7 +120,7 @@ def test_wheel_builds_installs_and_runs_from_external_cwd(tmp_path: Path) -> Non
         f"work-journal --version failed: rc={r.returncode}\nstdout={r.stdout}\nstderr={r.stderr}"
     )
     combined = r.stdout + r.stderr  # argparse --version writes to stdout on 3.4+
-    assert "2.0.0" in combined, f"--version did not print 2.0.0; got {combined!r}"
+    assert "2.1.0" in combined, f"--version did not print 2.1.0; got {combined!r}"
 
     # 8. importlib.resources must resolve the wheel-shipped runtime resources from the venv,
     # with a cwd outside the repo so source-tree imports cannot mask the wheel.

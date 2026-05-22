@@ -34,7 +34,7 @@ schema_version = 1
 [ado]
 org = "msazure"
 project = "One"
-user_email = "mihirheda@microsoft.com"
+user_email = "username@microsoft.com"
 
 [claude]
 enabled = true
@@ -93,7 +93,7 @@ def test_schema_version_1_loads(tmp_state_dir: Path, monkeypatch):
     assert cfg.schema_version == SCHEMA_VERSION
     assert cfg.ado.org == "msazure"
     assert cfg.ado.project == "One"
-    assert cfg.ado.user_email == "mihirheda@microsoft.com"
+    assert cfg.ado.user_email == "username@microsoft.com"
     assert cfg.claude.enabled is True
     assert cfg.copilot.enabled is True
     assert cfg.journal.timezone == "America/Los_Angeles"
@@ -222,8 +222,8 @@ def test_ado_org_required(tmp_state_dir: Path, monkeypatch):
     monkeypatch.setattr("tzlocal.get_localzone", lambda: ZoneInfo("UTC"))
     path = default_config_path()
     body = _VALID_TOML_TEMPLATE.replace(
-        '[ado]\norg = "msazure"\nproject = "One"\nuser_email = "mihirheda@microsoft.com"',
-        '[ado]\nproject = "One"\nuser_email = "mihirheda@microsoft.com"',
+        '[ado]\norg = "msazure"\nproject = "One"\nuser_email = "username@microsoft.com"',
+        '[ado]\nproject = "One"\nuser_email = "username@microsoft.com"',
     )
     _write_config(path, body)
     with pytest.raises(ConfigInvalid):

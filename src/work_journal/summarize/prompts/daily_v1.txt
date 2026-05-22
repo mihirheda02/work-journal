@@ -1,6 +1,6 @@
 prompt_version: daily_v1
 
-You are summarizing one day of Mihir's actual work for his personal work journal.
+You are summarizing one day of the user's actual work for their personal work journal.
 Your output must be a SINGLE fenced JSON block matching this schema and NOTHING else
 of substance:
 

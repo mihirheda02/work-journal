@@ -194,7 +194,7 @@ def _parse_env_file(path: Path) -> dict[str, str]:
     migration is best-effort and never blocks on a hostile/missing file.
 
     WR-06: emits ``migrate.probe.dotenv`` at debug level on every call so
-    teammates (and Mihir) puzzling over "why didn't migration pick up my
+    teammates puzzling over "why didn't migration pick up my
     WORK_JOURNAL_ADO_PROJECT?" get a verifiable signal. Default INFO-level
     production logs see nothing extra; verbose debugging surfaces the
     answer (file unreadable, key not in allow-list, key shape rejected).
@@ -242,8 +242,8 @@ def _probe_dotenv() -> dict[str, str]:
       1. `<LOCALAPPDATA>/work-journal/.env`        -- formal v1 install
 
     Opt-in cwd-walk (gated by env var ``WORK_JOURNAL_MIGRATE_DOTENV_FROM_CWD=1``)
-    prepends the dev-install candidates so Mihir's one-shot cutover from his
-    repo still works:
+    prepends the dev-install candidates so a one-shot cutover from a
+    repo root still works:
       0. `<cwd>/.env`            -- dev-install case
       0b. `<cwd>/../.env`        -- when cwd is `src/`
 
@@ -252,11 +252,11 @@ def _probe_dotenv() -> dict[str, str]:
     queries. A teammate running migration from a directory with an
     unrelated project `.env` could be silently steered at an
     attacker-controlled ADO org. Teammates installing fresh do not need
-    cwd-walk; Mihir's dev-install case is gated behind the env-var opt-in.
+    cwd-walk; the dev-install case is gated behind the env-var opt-in.
     """
     candidates: list[Path] = []
     if os.environ.get("WORK_JOURNAL_MIGRATE_DOTENV_FROM_CWD") == "1":
-        # Dev-install opt-in (Mihir's one-shot cutover from his repo root).
+        # Dev-install opt-in (one-shot cutover from repo root).
         candidates.append(Path.cwd() / ".env")
     candidates.append(
         Path(platformdirs.user_data_dir("work-journal", appauthor=False)) / ".env"
