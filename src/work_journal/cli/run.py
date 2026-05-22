@@ -21,6 +21,7 @@ benign) and the alternative is suppressing the fail-safe top-level handler.
 """
 from __future__ import annotations
 
+import sys
 from datetime import datetime, timezone
 
 from work_journal import state
@@ -66,12 +67,18 @@ def cmd_run(run_id: str) -> int:
     # <interfaces>, the orchestrator owns the single notify_failure call on
     # first abort, and cli/__init__.py owns the exit code mapping
     # (AuthExpired -> 2, WorkJournalError -> 1).
+    def _progress(msg: str) -> None:
+        print(msg, file=sys.stderr, flush=True)
+
+    _progress("Starting daily journal run...")
+
     result = run_catchup(
         run_id=run_id,
         state=s,
         cfg=cfg,
         now_utc=now_utc,
         sources=sources,
+        progress_fn=_progress,
     )
 
     days_written = sum(1 for d in result.days_processed if d.outcome == "written")
@@ -81,6 +88,14 @@ def cmd_run(run_id: str) -> int:
     days_empty = sum(
         1 for d in result.days_processed if d.outcome == "empty_written"
     )
+
+    if days_written > 0:
+        _progress(f"\nDone! Wrote {days_written} day(s). Run `work-journal show` to see the latest entry.")
+    elif days_skipped > 0:
+        _progress(f"\nAlready up to date ({days_skipped} day(s) already written).")
+    else:
+        _progress("\nDone! No activity to record.")
+
     log.info(
         "cli.run.complete",
         run_id=run_id,

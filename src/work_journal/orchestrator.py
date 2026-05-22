@@ -147,6 +147,7 @@ def run_one_day(
     run_copilot_fn: Callable[[str], str] = run_copilot,
     append_day_fn: Callable[[Path, date, str], bool] = append_day,
     skip_if_header_present: bool = True,
+    progress_fn: Callable[[str], None] | None = None,
 ) -> DayResult:
     """Execute the per-day pipeline for `day` over `(chunk_start_utc, chunk_end_utc]`.
 
@@ -171,10 +172,13 @@ def run_one_day(
     # spurious re-runs within the same local day.
     if skip_if_header_present and _header_already_present(month_md_path, day):
         log.info(EVENT_DAY_IDEMPOTENT_SKIP, run_id=run_id, day=day.isoformat())
+        if progress_fn:
+            progress_fn(f"  {day} -- already written, skipping")
         return DayResult(day=day, outcome="idempotent_skip")
 
     window = (chunk_start_utc, chunk_end_utc)
-    # D-01 sequential, D-02 per-source failures stay isolated in FetchResult.
+    if progress_fn:
+        progress_fn(f"  {day} -- gathering activity...")
     harvest_results = harvest_all(window, sources)
     filter_report = filter_harvest(harvest_results)
 
@@ -184,6 +188,8 @@ def run_one_day(
     if filter_report.is_empty_day:
         body = render_body(filter_report, None)
         log.info(EVENT_DAY_EMPTY, run_id=run_id, day=day.isoformat())
+        if progress_fn:
+            progress_fn(f"  {day} -- no activity, writing empty marker")
         written = append_day_fn(month_md_path, day, body)
         log.info(
             EVENT_DAY_END,
@@ -199,6 +205,8 @@ def run_one_day(
     # Normal path: build prompt -> Copilot -> validate -> render -> append.
     # Exceptions propagate to run_catchup's abort handler (D-03).
     prompt_text, _digest_text, citation_set = build_prompt(filter_report)
+    if progress_fn:
+        progress_fn(f"  {day} -- summarizing with Copilot...")
     stdout = run_copilot_fn(prompt_text)
     validation_result = validate_output(stdout, citation_set)
     body = render_body(filter_report, validation_result)
@@ -294,6 +302,7 @@ def run_catchup(
     state_save_fn: Callable[[RunState], None] = state_save,
     max_catchup_days: int = DEFAULT_MAX_CATCHUP_DAYS,
     cutoff_time: time = DAILY_WRITE_CUTOFF,
+    progress_fn: Callable[[str], None] | None = None,
 ) -> RunResult:
     """Drive the per-day pipeline over the catch-up window.
 
@@ -356,6 +365,7 @@ def run_catchup(
                 month_md_path=m_path,
                 run_copilot_fn=run_copilot_fn,
                 append_day_fn=append_day_fn,
+                progress_fn=progress_fn,
             )
         except AuthExpired as exc:
             # D-03: AuthExpired propagates to cli/__init__.py for exit code 2.
