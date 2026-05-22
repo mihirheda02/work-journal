@@ -28,7 +28,7 @@ def _set_min_env(monkeypatch, tmp_path):
         '[ado]\norg = "myorg"\nproject = "p"\nuser_email = "u@x.com"\n'
         '[claude]\nenabled = false\n'
         '[copilot]\nenabled = false\n'
-        '[journal]\noutput_dir = "%s"\ntimezone = "UTC"\n'
+        '[journal]\noutput_dir = "%s/work-journal"\ntimezone = "UTC"\n'
         % (str(tmp_path).replace("\\", "/")),
         encoding="utf-8",
     )

@@ -180,7 +180,6 @@ def test_doctor_health_report_exit_codes(
     rc = main(["doctor"])
     out = capsys.readouterr().out
     assert "✓ token_cache" in out
-    assert "✓ onedrive" in out
     assert "✓ copilot_cli" in out
     assert "✓ state" in out
     assert "✓ last_run_age" in out
@@ -190,17 +189,16 @@ def test_doctor_health_report_exit_codes(
 
 def test_doctor_failed_check_returns_1(tmp_state_dir: Path, monkeypatch, capsys):
     monkeypatch.setenv("WORK_JOURNAL_ADO_ORG", "o")
-    monkeypatch.delenv("OneDriveCommercial", raising=False)
     monkeypatch.setattr(
         "work_journal.cli.doctor.auth.get_token", lambda resource: "tok"
     )
     monkeypatch.setattr(
-        "work_journal.cli.doctor.shutil.which", lambda name: "/copilot"
+        "work_journal.cli.doctor.shutil.which", lambda name: None
     )
 
     rc = main(["doctor"])
     out = capsys.readouterr().out
-    assert "✗ onedrive" in out
+    assert "✗ copilot_cli" in out
     assert "UNHEALTHY" in out
     assert rc == 1
 

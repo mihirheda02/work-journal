@@ -19,8 +19,6 @@ import sys
 from datetime import datetime
 
 from work_journal.config import Config
-from work_journal.exceptions import OneDriveOffline
-from work_journal.journal.onedrive import month_path, resolve_onedrive_root
 from work_journal.obs import get_logger
 
 log = get_logger(__name__)
@@ -51,18 +49,13 @@ def cmd_show(*, run_id: str, month_arg: str | None) -> int:
             print(f"ERROR: invalid month {month_arg!r} -- {e}", file=sys.stderr)
             return 1
 
-    try:
-        root = resolve_onedrive_root()
-    except OneDriveOffline as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+    journal_dir = cfg.journal_output_dir_resolved
+
+    if not (1 <= month <= 12):
+        print(f"ERROR: invalid month {month_arg!r} -- month must be 1-12", file=sys.stderr)
         return 1
 
-    try:
-        mp = month_path(root, year, month)
-    except ValueError as e:
-        # month_path validates 1<=month<=12 and 1900<=year<=9999 (defense in depth).
-        print(f"ERROR: invalid month {month_arg!r} -- {e}", file=sys.stderr)
-        return 1
+    mp = journal_dir / f"{year:04d}" / f"{month:02d}.md"
 
     log.info(
         "show.invoked",

@@ -36,7 +36,7 @@ from work_journal.exceptions import (
     SummarizerUnavailable,
 )
 from work_journal.filter.inclusion import filter_harvest
-from work_journal.journal.onedrive import month_path, resolve_onedrive_root
+from work_journal.journal.onedrive import JOURNAL_SUBDIR
 from work_journal.journal.writer import append_day
 from work_journal.notify.ladder import notify_failure
 from work_journal.obs import get_logger
@@ -306,7 +306,7 @@ def run_catchup(
     layer can map to a non-zero exit code (D-04).
     """
     now_utc = ensure_aware_utc(now_utc)
-    root = onedrive_root if onedrive_root is not None else resolve_onedrive_root()
+    journal_dir = onedrive_root / JOURNAL_SUBDIR if onedrive_root is not None else cfg.journal_output_dir_resolved
 
     start_utc, end_utc, first_ever_run = _compute_window(
         state, cfg, now_utc, max_catchup_days, cutoff_time
@@ -345,7 +345,7 @@ def run_catchup(
     last_completed_day: date | None = None
 
     for day, chunk_start_utc, chunk_end_utc in chunks:
-        m_path = month_path(root, day.year, day.month)
+        m_path = journal_dir / f"{day.year:04d}" / f"{day.month:02d}.md"
         try:
             day_result = run_one_day(
                 run_id=run_id,

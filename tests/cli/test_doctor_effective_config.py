@@ -107,7 +107,6 @@ def stub_probes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(state_mod, "load", _fake_state_load)
     monkeypatch.setattr(doctor_mod.state, "load", _fake_state_load)
     monkeypatch.setattr(doctor_mod, "_check_copilot_cli", lambda: "copilot: stubbed")
-    monkeypatch.setattr(doctor_mod, "_check_onedrive", lambda: "onedrive: stubbed")
 
     # ADO probe — stub httpx.get inside doctor module
     class _OkResp:

@@ -2,10 +2,10 @@
 
 Checks (in order, all run; report all results):
   1. Token acquisition: can we borrow Graph and ADO tokens from `az`?
-  2. OneDrive: does %OneDriveCommercial% resolve to an existing path?
-  3. Copilot CLI: is `copilot` on PATH?
-  4. State: does state.json load (or default cleanly)?
-  5. Last-run age: how stale is last_successful_run_utc?
+  2. Copilot CLI: is `copilot` on PATH?
+  3. State: does state.json load (or default cleanly)?
+  4. Last-run age: how stale is last_successful_run_utc?
+  5. journal.output_dir: does it exist and is it writable?
 
 Phase 6 Plan 05 (D-13): Doctor also prints the resolved effective config as a
 TOML-shaped block and validates each path independently. No redaction needed —
@@ -27,7 +27,6 @@ import httpx
 
 from work_journal import auth, state
 from work_journal.config import Config
-from work_journal.journal.onedrive import resolve_onedrive_root
 from work_journal.notify.teams import (  # B1: import direct from teams module (ladder does not re-export it)
     notify_teams,
 )
@@ -61,11 +60,6 @@ def _check_token_cache(cfg: Config) -> str:
     """
     auth.get_token(auth.ADO_RESOURCE)
     return "ADO token acquirable via `az` (Graph-data auth deferred to v2)"
-
-
-def _check_onedrive() -> str:
-    root = resolve_onedrive_root()
-    return f"resolved: {root}"
 
 
 def _check_local_tz(cfg: Config) -> str:
@@ -218,7 +212,6 @@ def cmd_doctor(
 
     results = [
         _check("token_cache", lambda: _check_token_cache(cfg)),
-        _check("onedrive", _check_onedrive),
         _check("local_tz", lambda: _check_local_tz(cfg)),
         _check("copilot_cli", _check_copilot_cli),
         _check("state", _check_state),
@@ -264,7 +257,7 @@ def cmd_doctor(
     else:
         print(f"\nwork-journal doctor (run {run_id})")
         print("  D-06: operational logs are local-only and auto-pruned after 14 days;")
-        print("        journal content in OneDrive is append-only forever and never deleted.")
+        print("        journal content is append-only forever and never deleted.")
         print()
         for r in results:
             mark = "✓" if r["status"] == "ok" else "✗"
